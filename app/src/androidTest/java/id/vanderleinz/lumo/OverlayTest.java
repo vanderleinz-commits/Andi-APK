@@ -123,14 +123,21 @@ public class OverlayTest {
         player.setMetadata(null);
         SystemClock.sleep(300);
         track("Track B");
-        find(By.text("Track B"));
+        assertTrue("Replacement metadata never appeared",
+                device.wait(Until.hasObject(By.text("Track B")), 10000));
+        device.waitForIdle();
         UiObject2 pet = find(By.descStartsWith("Andi. Ketuk"));
         android.graphics.Point point = pet.getVisibleCenter();
-        device.click(point.x, point.y);
-        device.click(point.x, point.y);
-        assertTrue(device.wait(Until.gone(By.text("Track B")), 5000));
-        device.click(point.x, point.y);
-        device.click(point.x, point.y);
-        find(By.text("Track B"));
+        doubleTap(point);
+        assertTrue("Double tap did not close card", device.wait(Until.gone(By.text("Track B")), 5000));
+        device.waitForIdle();
+        doubleTap(point);
+        assertTrue("Double tap did not restore card", device.wait(Until.hasObject(By.text("Track B")), 10000));
+    }
+
+    private void doubleTap(android.graphics.Point point) {
+        assertTrue(device.click(point.x, point.y));
+        SystemClock.sleep(90);
+        assertTrue(device.click(point.x, point.y));
     }
 }

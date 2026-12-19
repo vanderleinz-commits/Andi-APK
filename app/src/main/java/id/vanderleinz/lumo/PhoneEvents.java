@@ -57,13 +57,17 @@ public final class PhoneEvents extends NotificationListenerService {
     private final Runnable clearMusic = () -> {
         clearMusicPending = false;
         musicShown = false;
-        if (connected == this && overlay != null) overlay.showMusic(null, null, null, false, 0);
+        if (connected != this || overlay == null) return;
+        // One last lookup before removing a stale card. A player can swap its
+        // session without sending the old controller a replacement title.
+        reloadActiveSessions();
+        if (!musicShown) overlay.showMusic(null, null, null, false, 0);
     };
     // Some players deliver the controller callback before getPlaybackState catches up.
     // Re-read the active controller once more after a transport command settles.
     private final Runnable reconcilePlayback = this::publishMusic;
 
-    private void afterTransportCommand() {
+    private void reconcileSoon() {
         main.removeCallbacks(reconcilePlayback);
         main.postDelayed(reconcilePlayback, 300);
         main.postDelayed(reconcilePlayback, 950);
@@ -72,7 +76,10 @@ public final class PhoneEvents extends NotificationListenerService {
     private final NotificationDeduplicator recentMessages = new NotificationDeduplicator();
 
     private final MediaController.Callback changes = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata value) { publishMusic(); }
+        @Override public void onMetadataChanged(MediaMetadata value) {
+            publishMusic();
+            if (overlay != null && connected == PhoneEvents.this) reconcileSoon();
+        }
         @Override public void onQueueChanged(List<MediaSession.QueueItem> value) { publishMusic(); }
         @Override public void onPlaybackStateChanged(PlaybackState value) { publishMusic(); }
         @Override public void onSessionDestroyed() {
@@ -483,7 +490,7 @@ public final class PhoneEvents extends NotificationListenerService {
         if (listener == null || listener.selected == null) return;
         try {
             listener.sendPlaybackMode(shuffle);
-            listener.afterTransportCommand();
+            listener.reconcileSoon();
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected a playback mode", error);
         }
@@ -524,7 +531,7 @@ public final class PhoneEvents extends NotificationListenerService {
             PlaybackState state = player.getPlaybackState();
             if (state == null || (state.getActions() & PlaybackState.ACTION_SEEK_TO) == 0) return;
             player.getTransportControls().seekTo(Math.max(0, ms));
-            listener.afterTransportCommand();
+            listener.reconcileSoon();
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected seek", error);
             listener.publishMusic();
@@ -536,7 +543,7 @@ public final class PhoneEvents extends NotificationListenerService {
         if (listener == null || listener.selected == null) return;
         try {
             listener.sendControl(action);
-            listener.afterTransportCommand();
+            listener.reconcileSoon();
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected the requested control", error);
             listener.publishMusic();
