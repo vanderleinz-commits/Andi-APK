@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="AndiBase">
+        <item name="android:navigationBarColor">#FAF8F2</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+</resources>

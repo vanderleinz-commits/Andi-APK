@@ -124,6 +124,8 @@ public final class ReminderReceiver extends BroadcastReceiver {
 
     private void notifyReminder(Context context, String id, String title) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         if (!manager.areNotificationsEnabled()) return;
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Pengingat Andi",
                 NotificationManager.IMPORTANCE_HIGH));

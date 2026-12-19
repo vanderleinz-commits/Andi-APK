@@ -29,8 +29,11 @@ jobs:
           fi
       - name: Build and verify debug APK
         run: |
-          bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
-          cat app/build/reports/lint-results-debug.txt | tail -n 1
+          if ! bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug; then
+            cat app/build/reports/lint-results-debug.txt || true
+            exit 1
+          fi
+          grep -E 'Warning:|errors?, [0-9]+ warnings?' app/build/reports/lint-results-debug.txt || true
           grep -h '<testsuite ' app/build/test-results/testDebugUnitTest/TEST-*.xml
           apk=app/build/outputs/apk/debug/app-debug.apk
           "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify "$apk"

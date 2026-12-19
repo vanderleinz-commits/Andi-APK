@@ -204,6 +204,8 @@ public final class FloatingPetService extends Service {
         changeFocus(false);
         showAlert(null, "Andi", "Fokus selesai", "Waktunya istirahat.", null);
         NotificationManager manager = getSystemService(NotificationManager.class);
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         if (!manager.areNotificationsEnabled()) return;
         manager.createNotificationChannel(new NotificationChannel(
                 FOCUS_CHANNEL, "Sesi fokus Andi", NotificationManager.IMPORTANCE_DEFAULT));
@@ -245,7 +247,10 @@ public final class FloatingPetService extends Service {
             main.postDelayed(finishFocus, focusLength);
         }
         updateTuckedState();
-        getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, createNotification());
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, createNotification());
+        }
         publishState(pet != null);
     }
 
