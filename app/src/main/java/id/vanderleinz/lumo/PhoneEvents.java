@@ -59,6 +59,16 @@ public final class PhoneEvents extends NotificationListenerService {
         musicShown = false;
         if (connected == this && overlay != null) overlay.showMusic(null, null, null, false, 0);
     };
+    // Some players deliver the controller callback before getPlaybackState catches up.
+    // Re-read the active controller once more after a transport command settles.
+    private final Runnable reconcilePlayback = this::publishMusic;
+
+    private void afterTransportCommand() {
+        main.removeCallbacks(reconcilePlayback);
+        main.postDelayed(reconcilePlayback, 300);
+        main.postDelayed(reconcilePlayback, 950);
+    }
+
     private final NotificationDeduplicator recentMessages = new NotificationDeduplicator();
 
     private final MediaController.Callback changes = new MediaController.Callback() {
@@ -90,6 +100,7 @@ public final class PhoneEvents extends NotificationListenerService {
             overlay = null;
             if (connected != null) {
                 connected.main.removeCallbacks(connected.clearMusic);
+                connected.main.removeCallbacks(connected.reconcilePlayback);
                 connected.selected = null;
                 connected.clearModesController();
                 connected.musicShown = false;
@@ -122,6 +133,7 @@ public final class PhoneEvents extends NotificationListenerService {
             }
         }
         manager = null;
+        main.removeCallbacks(reconcilePlayback);
         main.removeCallbacks(clearMusic);
         clearMusicPending = false;
         musicShown = false;
@@ -471,6 +483,7 @@ public final class PhoneEvents extends NotificationListenerService {
         if (listener == null || listener.selected == null) return;
         try {
             listener.sendPlaybackMode(shuffle);
+            listener.afterTransportCommand();
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected a playback mode", error);
         }
@@ -511,6 +524,7 @@ public final class PhoneEvents extends NotificationListenerService {
             PlaybackState state = player.getPlaybackState();
             if (state == null || (state.getActions() & PlaybackState.ACTION_SEEK_TO) == 0) return;
             player.getTransportControls().seekTo(Math.max(0, ms));
+            listener.afterTransportCommand();
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected seek", error);
             listener.publishMusic();
@@ -522,6 +536,7 @@ public final class PhoneEvents extends NotificationListenerService {
         if (listener == null || listener.selected == null) return;
         try {
             listener.sendControl(action);
+            listener.afterTransportCommand();
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected the requested control", error);
             listener.publishMusic();

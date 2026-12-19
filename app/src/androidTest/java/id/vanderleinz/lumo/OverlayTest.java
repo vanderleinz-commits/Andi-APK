@@ -118,6 +118,7 @@ public class OverlayTest {
         boolean paused = device.wait(Until.hasObject(By.desc("Putar")), 7000);
         long position = player.getController().getPlaybackState().getPosition();
         assertTrue("Seek failed, position " + position + ", bounds " + slider, position > 30000);
+        assertEquals(PlaybackState.STATE_PAUSED, player.getController().getPlaybackState().getState());
         assertTrue("Player paused after seek but card did not update", paused);
         player.setMetadata(null);
         SystemClock.sleep(300);

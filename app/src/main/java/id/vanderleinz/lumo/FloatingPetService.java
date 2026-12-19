@@ -1058,10 +1058,16 @@ public final class FloatingPetService extends Service {
         disc.setArtwork(art);
         musicPlaying = playing;
         updateDance();
-        playPause.setImageResource(playing ? R.drawable.ic_andi_pause : R.drawable.ic_andi_play);
         if (title == null) updateLyrics(null, null, 0, null);
-        playPause.setContentDescription(playing ? "Jeda" : "Putar");
-        playPause.setTooltipText(playPause.getContentDescription());
+        String actionLabel = playing ? "Jeda" : "Putar";
+        if (!actionLabel.contentEquals(playPause.getContentDescription())) {
+            playPause.setImageResource(playing ? R.drawable.ic_andi_pause : R.drawable.ic_andi_play);
+            playPause.setContentDescription(actionLabel);
+            playPause.setTooltipText(actionLabel);
+            if (playPause.isShown()) {
+                playPause.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+            }
+        }
         long toggle = playing ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY;
         setPlaybackEnabled(previousTrack, (actions & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0);
         setPlaybackEnabled(playPause, (actions & (toggle | PlaybackState.ACTION_PLAY_PAUSE)) != 0);
