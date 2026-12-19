@@ -456,12 +456,23 @@ public final class PhoneEvents extends NotificationListenerService {
 
     static void control(long action) {
         PhoneEvents listener = connected;
-        if (listener == null || listener.selected == null) return;
+        if (listener == null) return;
         try {
+            // A media app may replace its session between opening the card and tapping a control.
+            listener.reloadActiveSessions();
+            if (listener.selected == null) return;
             listener.sendControl(action);
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected the requested control", error);
+        } finally {
+            // Some players do not immediately emit a playback callback after a command.
+            // Re-read after dispatch, then again when the player has settled.
             listener.publishMusic();
+            listener.main.postDelayed(() -> {
+                if (connected == listener) {
+                    listener.reloadActiveSessions();
+                }
+            }, 350);
         }
     }
 
