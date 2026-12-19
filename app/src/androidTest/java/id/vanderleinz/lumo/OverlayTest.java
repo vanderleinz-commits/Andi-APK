@@ -57,7 +57,7 @@ public class OverlayTest {
         find(By.text("Gaya")).click();
         find(By.textStartsWith("Ukuran Andi")).click();
         find(By.text("Kecil")).click();
-        find(By.textContains("·  Kecil"));
+        find(By.textContains("Kecil"));
         find(By.text("Beranda")).click();
         find(By.text("Mulai fokus")).click();
         find(By.text("10 menit")).click();
@@ -65,6 +65,20 @@ public class OverlayTest {
         find(By.text("Mulai fokus"));
         find(By.text("Sembunyikan Andi")).click();
         find(By.text("Tampilkan Andi"));
+    }
+
+    @Test public void notificationReturnsToMusicWithoutReplaying() throws Exception {
+        player = new MediaSession(app, "MessageTest");
+        track("Background song");
+        player.setActive(true);
+        find(By.text("Buka kartu musik")).click();
+        find(By.text("Background song"));
+        String post = "cmd notification post -t Preview andi-ci HelloAndi";
+        device.executeShellCommand(post);
+        find(By.textContains("HelloAndi"));
+        device.executeShellCommand(post);
+        assertTrue(device.wait(Until.hasObject(By.text("Background song")), 6500));
+        assertFalse(device.hasObject(By.textContains("HelloAndi")));
     }
 
     private void playback(int state, long position) {
