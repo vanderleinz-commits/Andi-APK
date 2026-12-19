@@ -497,8 +497,7 @@ public final class FloatingPetService extends Service {
                 () -> launch(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)),
                 this::toggleTorch,
                 () -> runSystemAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG),
-                () -> runSystemAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN),
-                () -> runSystemAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT)};
+                () -> runLockOrCapture(false), () -> runLockOrCapture(true)};
         int size = dp(44);
         for (int i = 0; i < icons.length; i++) {
             if ((selected & (1 << i)) == 0) continue;
@@ -747,19 +746,23 @@ public final class FloatingPetService extends Service {
         }
     }
 
-    private void runSystemAction(int action) {
-        boolean needsAndroid9 = action == android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN
-                || action == android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT;
-        if (needsAndroid9 && Build.VERSION.SDK_INT < 28) {
+    private void runLockOrCapture(boolean capture) {
+        if (Build.VERSION.SDK_INT < 28) {
             Toast.makeText(this, "Aksi ini memerlukan Android 9.", Toast.LENGTH_SHORT).show();
             return;
         }
+        runSystemAction(capture ? android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT
+                : android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN);
+    }
+
+    private void runSystemAction(int action) {
         if (!QuickActionsService.isConnected()) {
             launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_PERMISSIONS)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             return;
         }
-        if (action == android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT) {
+        if (Build.VERSION.SDK_INT >= 28
+                && action == android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT) {
             capturing = true;
             updateTuckedState();
             main.postDelayed(() -> {
@@ -1058,6 +1061,7 @@ public final class FloatingPetService extends Service {
         playPause.setImageResource(playing ? R.drawable.ic_andi_pause : R.drawable.ic_andi_play);
         if (title == null) updateLyrics(null, null, 0, null);
         playPause.setContentDescription(playing ? "Jeda" : "Putar");
+        playPause.setTooltipText(playPause.getContentDescription());
         long toggle = playing ? PlaybackState.ACTION_PAUSE : PlaybackState.ACTION_PLAY;
         setPlaybackEnabled(previousTrack, (actions & PlaybackState.ACTION_SKIP_TO_PREVIOUS) != 0);
         setPlaybackEnabled(playPause, (actions & (toggle | PlaybackState.ACTION_PLAY_PAUSE)) != 0);

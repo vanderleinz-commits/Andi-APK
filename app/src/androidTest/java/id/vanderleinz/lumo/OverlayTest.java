@@ -106,11 +106,15 @@ public class OverlayTest {
         player.setActive(true);
         find(By.text("Buka kartu musik")).click();
         find(By.text("Track A"));
+        device.waitForIdle();
         find(By.desc("Jeda")).click();
         find(By.desc("Putar")).click();
         find(By.desc("Jeda"));
-        find(By.desc("Posisi lagu")).click();
-        find(By.desc("Putar"));
+        android.graphics.Rect slider = find(By.desc("Posisi lagu")).getVisibleBounds();
+        assertTrue(device.swipe(slider.left + slider.width() / 5, slider.centerY(),
+                slider.centerX(), slider.centerY(), 18));
+        assertTrue("Seek did not reach player", device.wait(Until.hasObject(By.desc("Putar")), 5000));
+        assertTrue(player.getController().getPlaybackState().getPosition() > 30000);
         player.setMetadata(null);
         SystemClock.sleep(300);
         track("Track B");

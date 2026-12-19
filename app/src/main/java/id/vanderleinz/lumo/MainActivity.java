@@ -31,6 +31,8 @@ import android.widget.TextView;
 import android.widget.Switch;
 import android.widget.Toast;
 
+import androidx.core.content.ContextCompat;
+
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -276,9 +278,9 @@ public final class MainActivity extends Activity {
 
     private void renderOptions() {
         int dpSize = preferences.getInt(NotificationPreferences.PET_SIZE, 104);
-        size.setText("Ukuran Andi  ·  " + (dpSize == 80 ? "Kecil" : dpSize == 124 ? "Besar" : "Sedang"));
+        size.setText(getString(R.string.pet_size, dpSize == 80 ? "Kecil" : dpSize == 124 ? "Besar" : "Sedang"));
         int ms = preferences.getInt(NotificationPreferences.ALERT_TIME, 3500);
-        alertTime.setText("Durasi kartu  ·  " + (ms == 3500 ? "3,5" : String.valueOf(ms / 1000)) + " detik");
+        alertTime.setText(getString(R.string.card_duration, ms == 3500 ? "3,5" : String.valueOf(ms / 1000)));
     }
 
     @Override
@@ -293,11 +295,7 @@ public final class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         IntentFilter filter = new IntentFilter(FloatingPetService.ACTION_STATE);
-        if (Build.VERSION.SDK_INT >= 33) {
-            registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } else {
-            registerReceiver(stateReceiver, filter);
-        }
+        ContextCompat.registerReceiver(this, stateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
     }
 
     @Override
@@ -369,7 +367,7 @@ public final class MainActivity extends Activity {
                                 }).show();
                     }
                 }).setNegativeButton("Tutup", null);
-        if (!ReminderReceiver.canScheduleExact(this) && Build.VERSION.SDK_INT >= 31) {
+        if (Build.VERSION.SDK_INT >= 31 && !ReminderReceiver.canScheduleExact(this)) {
             dialog.setNeutralButton("Izin pengingat", (window, which) -> openSetting(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, appUri())));
         }
         dialog.show();
@@ -500,7 +498,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderCharacter(Button picker, PetView preview, PetStyle style) {
-        picker.setText("Karakter  ·  " + style.label);
+        picker.setText(getString(R.string.character, style.label));
         sky.setSky(style);
         petName.setText(style.label);
         preview.setCharacter(style);
@@ -549,13 +547,13 @@ public final class MainActivity extends Activity {
             Button appInfo = permissionRow(rows,
                     "Jika akses dibatasi, buka Info aplikasi, ketuk ⋮, pilih Izinkan setelan terbatas, lalu kembali untuk mengaktifkan aksesnya.",
                     () -> openSetting(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, appUri())));
-            appInfo.setText("Buka info aplikasi Andi");
+            appInfo.setText(R.string.app_info);
         }
         lyricsPermission = permissionRow(rows, "Pilih apakah Andi boleh mencari lirik lagu lewat LRCLIB.",
                 this::showLyricsConsent);
         Button install = permissionRow(rows, "Lihat langkah memasang atau memperbarui APK trial.",
                 this::showInstallGuide);
-        install.setText("Panduan pemasangan APK");
+        install.setText(R.string.install_guide);
 
     }
 
@@ -593,7 +591,7 @@ public final class MainActivity extends Activity {
     }
 
     private void setPermissionStatus(Button button, String title, boolean enabled) {
-        button.setText(title + (enabled ? "  ·  Aktif" : "  ›"));
+        button.setText(getString(enabled ? R.string.permission_on : R.string.permission_off, title));
         button.setTextColor(enabled ? 0xff186556 : NAVY);
     }
 
@@ -735,7 +733,7 @@ public final class MainActivity extends Activity {
         ui.removeCallbacks(tickFocus);
         long remaining = (FloatingPetService.focusRemaining() + 999) / 1000;
         if (!FloatingPetService.isFocusing()) {
-            focus.setText("Mulai fokus");
+            focus.setText(R.string.start_focus);
         } else {
             focus.setText(String.format(java.util.Locale.getDefault(), "Akhiri fokus\n%d:%02d",
                     remaining / 60, remaining % 60));
@@ -789,7 +787,7 @@ public final class MainActivity extends Activity {
         renderFocus();
         renderPermissionStatus();
         int count = ReminderReceiver.list(this).size();
-        calendar.setText(count == 0 ? "Kalender" : "Kalender\n" + count + " pengingat");
+        calendar.setText(count == 0 ? "Kalender" : getString(R.string.reminder_count, count));
         boolean showing = FloatingPetService.isShowing();
         boolean allowed = Settings.canDrawOverlays(this);
         status.setBackground(shape(showing ? MINT : LILAC, 21));

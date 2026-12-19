@@ -483,10 +483,20 @@ public final class PhoneEvents extends NotificationListenerService {
                 PlaybackStateCompat.ACTION_SET_REPEAT_MODE;
         if (modesController != null && state != null && (state.getActions() & supportedAction) != 0) {
             MediaControllerCompat.TransportControls controls = modesController.getTransportControls();
-            if (shuffle) controls.setShuffleMode(modesController.getShuffleMode() > 0 ? 0 : 1);
-            else {
-                int mode = modesController.getRepeatMode();
-                controls.setRepeatMode(mode >= 0 && mode < 2 ? mode + 1 : 0);
+            if (shuffle) {
+                controls.setShuffleMode(modesController.getShuffleMode() > PlaybackStateCompat.SHUFFLE_MODE_NONE
+                        ? PlaybackStateCompat.SHUFFLE_MODE_NONE : PlaybackStateCompat.SHUFFLE_MODE_ALL);
+            } else {
+                switch (modesController.getRepeatMode()) {
+                    case PlaybackStateCompat.REPEAT_MODE_NONE:
+                        controls.setRepeatMode(PlaybackStateCompat.REPEAT_MODE_ONE);
+                        break;
+                    case PlaybackStateCompat.REPEAT_MODE_ONE:
+                        controls.setRepeatMode(PlaybackStateCompat.REPEAT_MODE_ALL);
+                        break;
+                    default:
+                        controls.setRepeatMode(PlaybackStateCompat.REPEAT_MODE_NONE);
+                }
             }
         } else if (custom != null) {
             selected.getTransportControls().sendCustomAction(custom, null);
