@@ -90,6 +90,8 @@ public final class PhoneEvents extends NotificationListenerService {
             overlay = null;
             if (connected != null) {
                 connected.main.removeCallbacks(connected.clearMusic);
+                connected.selected = null;
+                connected.clearModesController();
                 connected.musicShown = false;
                 connected.clearMusicPending = false;
             }
@@ -112,7 +114,13 @@ public final class PhoneEvents extends NotificationListenerService {
     @Override public void onDestroy() { disconnect(); super.onDestroy(); }
 
     private void disconnect() {
-        if (manager != null) manager.removeOnActiveSessionsChangedListener(sessions);
+        if (manager != null) {
+            try {
+                manager.removeOnActiveSessionsChangedListener(sessions);
+            } catch (RuntimeException error) {
+                Log.w("AndiMusic", "Session listener already unavailable", error);
+            }
+        }
         manager = null;
         main.removeCallbacks(clearMusic);
         clearMusicPending = false;
@@ -124,7 +132,7 @@ public final class PhoneEvents extends NotificationListenerService {
         if (connected == this) {
             connected = null;
             if (overlay != null) {
-                overlay.clearAlert();
+                overlay.clearMessagePreviews();
                 overlay.showMusic(null, null, null, false, 0);
             }
         }
@@ -141,15 +149,28 @@ public final class PhoneEvents extends NotificationListenerService {
     }
 
     private void clearControllers() {
-        for (MediaController controller : controllers) controller.unregisterCallback(changes);
+        for (MediaController controller : controllers) {
+            try {
+                controller.unregisterCallback(changes);
+            } catch (RuntimeException error) {
+                Log.w("AndiMusic", "Session already closed", error);
+            }
+        }
         controllers.clear();
     }
 
     private void replaceControllers(List<MediaController> active) {
+        if (connected != this) return;
         clearControllers();
         if (active != null) {
-            controllers.addAll(active);
-            for (MediaController controller : controllers) controller.registerCallback(changes, main);
+            for (MediaController controller : active) {
+                try {
+                    controller.registerCallback(changes, main);
+                    controllers.add(controller);
+                } catch (RuntimeException error) {
+                    Log.w("AndiMusic", "Skipping unavailable media session", error);
+                }
+            }
         }
         publishMusic();
     }
@@ -166,6 +187,9 @@ public final class PhoneEvents extends NotificationListenerService {
         android.content.SharedPreferences preferences = NotificationPreferences.get(this);
         int previewMode = NotificationPreferences.appPreview(preferences, packageName);
         if (previewMode == NotificationPreferences.OFF) return;
+        if (preferences.getBoolean(NotificationPreferences.PRIVATE_PREVIEWS, false)) {
+            previewMode = NotificationPreferences.ICON;
+        }
         String source = packageName;
         boolean socialApp = KNOWN_SOCIAL_APPS.contains(packageName);
         Drawable appIcon = null;
@@ -184,6 +208,14 @@ public final class PhoneEvents extends NotificationListenerService {
             if (appIcon == null && app.icon != 0) appIcon = app.loadIcon(packages);
         } catch (PackageManager.NameNotFoundException | RuntimeException error) {
             Log.d("AndiNotifications", "App icon unavailable for " + packageName, error);
+        }
+        if (appIcon == null && notification.getSmallIcon() != null) {
+            try {
+                appIcon = notification.getSmallIcon().loadDrawable(this);
+                if (appIcon != null) appIcon.mutate().setTint(0xff142139);
+            } catch (RuntimeException ignored) {
+                // The posting package may have been removed.
+            }
         }
         boolean summary = (notification.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         CharSequence body = "";
@@ -215,7 +247,7 @@ public final class PhoneEvents extends NotificationListenerService {
         String senderPreview = previewMode >= NotificationPreferences.SENDER && sender != null
                 ? boundedPreview(sender, 70) : "";
         String group = posted.isGroup() ? posted.getGroupKey() : null;
-        String text = body.toString();
+        String text = conversation || summary ? body.toString() : previewText.toString();
         String author = sender == null ? "" : sender.toString();
         long messageTime = message != null && conversation ? message.getTimestamp() : 0;
         if (!recentMessages.shouldShow(posted.getKey(), group, summary, author, text,
@@ -383,15 +415,22 @@ public final class PhoneEvents extends NotificationListenerService {
     }
 
     private void clearModesController() {
-        if (modesController != null) modesController.unregisterCallback(modeChanges);
+        if (modesController != null) {
+            try {
+                modesController.unregisterCallback(modeChanges);
+            } catch (RuntimeException error) {
+                Log.w("AndiMusic", "Playback modes no longer available", error);
+            }
+        }
         modesController = null;
         modesToken = null;
     }
 
     private PlaybackState.CustomAction customMode(boolean shuffle) {
-        if (selected == null || selected.getPlaybackState() == null) return null;
+        PlaybackState playback = selected == null ? null : selected.getPlaybackState();
+        if (playback == null) return null;
         String wanted = shuffle ? "shuffle" : "repeat";
-        for (PlaybackState.CustomAction candidate : selected.getPlaybackState().getCustomActions()) {
+        for (PlaybackState.CustomAction candidate : playback.getCustomActions()) {
             String id = candidate.getAction().toLowerCase(java.util.Locale.ROOT);
             if (id.endsWith(wanted) || id.endsWith("_" + wanted + "_mode")) return candidate;
         }
@@ -451,6 +490,20 @@ public final class PhoneEvents extends NotificationListenerService {
             }
         } else if (custom != null) {
             selected.getTransportControls().sendCustomAction(custom, null);
+        }
+    }
+
+    static void seekTo(long ms) {
+        PhoneEvents listener = connected;
+        if (listener == null || listener.selected == null) return;
+        try {
+            MediaController player = listener.selected;
+            PlaybackState state = player.getPlaybackState();
+            if (state == null || (state.getActions() & PlaybackState.ACTION_SEEK_TO) == 0) return;
+            player.getTransportControls().seekTo(Math.max(0, ms));
+        } catch (RuntimeException error) {
+            Log.w("AndiMusic", "Player rejected seek", error);
+            listener.publishMusic();
         }
     }
 

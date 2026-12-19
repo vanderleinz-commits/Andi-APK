@@ -3,9 +3,9 @@
     <string name="app_name">Andi</string>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowBackground">#F3ECDE</item>
-        <item name="android:statusBarColor">#F3ECDE</item>
-        <item name="android:navigationBarColor">#F3ECDE</item>
+        <item name="android:windowBackground">#FAF8F2</item>
+        <item name="android:statusBarColor">#FAF8F2</item>
+        <item name="android:navigationBarColor">#FAF8F2</item>
         <item name="android:colorAccent">#256D5E</item>
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>

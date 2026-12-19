@@ -10,8 +10,9 @@ android {
         applicationId 'id.vanderleinz.andi'
         minSdk 26
         targetSdk 35
-        versionCode 18
-        versionName '0.4.7'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        versionCode 19
+        versionName '0.5.0'
     }
 
     compileOptions {
@@ -22,5 +23,8 @@ android {
 
 
 dependencies {
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+    testImplementation 'junit:junit:4.13.2'
     implementation 'androidx.media:media:1.7.0'
 }

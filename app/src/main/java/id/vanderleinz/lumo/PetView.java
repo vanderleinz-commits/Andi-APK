@@ -24,6 +24,26 @@ final class PetView extends View {
     private boolean floating;
     private boolean staticPreview;
     private int reaction;
+    private boolean motion = true;
+    private boolean dancing;
+    private boolean suspended;
+
+    void setMotion(boolean enabled) {
+        motion = enabled;
+        invalidate();
+    }
+
+    void setDancing(boolean active) {
+        if (dancing == active) return;
+        dancing = active;
+        lastTouch = SystemClock.uptimeMillis();
+        invalidate();
+    }
+
+    void setSuspended(boolean hidden) {
+        suspended = hidden;
+        if (!hidden) invalidate();
+    }
 
     PetView(Context context) {
         super(context);
@@ -72,9 +92,10 @@ final class PetView extends View {
         super.onDraw(canvas);
         long now = SystemClock.uptimeMillis();
         long elapsed = now - born;
-        boolean reacting = !staticPreview && now < reactionUntil;
-        boolean asleep = !staticPreview && now - lastTouch > 24_000;
-        boolean blinking = !staticPreview && elapsed % 4200 > 4050;
+        boolean animate = motion && !staticPreview && !suspended && android.animation.ValueAnimator.areAnimatorsEnabled();
+        boolean reacting = animate && now < reactionUntil;
+        boolean asleep = animate && !dancing && now - lastTouch > 24_000;
+        boolean blinking = animate && elapsed % 4200 > 4050;
         float side = Math.min(getWidth(), getHeight());
         float scale = side / 120f;
 
@@ -87,11 +108,20 @@ final class PetView extends View {
             fill(0x380a1027);
             canvas.drawOval(36, 102, 84, 107, paint);
         }
-        if (!staticPreview) {
+        if (animate) {
+            if (dancing && !dragging) {
+                float beat = (float) Math.sin(elapsed * Math.PI / 520);
+                canvas.rotate(beat * 7, CENTER, 78);
+                canvas.translate(0, -Math.abs(beat) * 4);
+                canvas.scale(1 + .035f * beat, 1 - .035f * beat, CENTER, 80);
+            }
             float bob = dragging ? -3f : (float) Math.sin(elapsed / 480.0) * (asleep ? 1.4f : 3f);
             canvas.translate(0, bob);
             if (reacting && !dragging) {
-                float bounce = Math.max(0, 1f - (now - lastTouch) / 380f);
+                float bounce = Math.max(0, 1f - (now - lastTouch) / 480f);
+                float spring = (float) Math.sin((now - lastTouch) / 58.0) * bounce;
+                canvas.scale(1 - spring * .08f, 1 + spring * .09f, CENTER, 88);
+                canvas.translate(0, -Math.max(0, spring) * 9);
                 canvas.rotate((float) Math.sin((now - lastTouch) / 48.0) * bounce * 8, CENTER, 58);
             }
         }
@@ -101,7 +131,7 @@ final class PetView extends View {
         if (glasses) drawGlasses(canvas);
         canvas.restore();
 
-        if (!staticPreview && isShown() && getWindowVisibility() == VISIBLE) {
+        if (animate && isShown() && getWindowVisibility() == VISIBLE) {
             postInvalidateDelayed(asleep ? 100 : 40);
         }
     }
@@ -162,6 +192,11 @@ final class PetView extends View {
         line.moveTo(left + width, y);
         line.quadTo(CENTER, y - 2.5f, right - width, y);
         canvas.drawPath(line, paint);
+    }
+
+    @Override protected void onVisibilityChanged(View changed, int visibility) {
+        super.onVisibilityChanged(changed, visibility);
+        if (visibility == VISIBLE) invalidate();
     }
 
     @Override

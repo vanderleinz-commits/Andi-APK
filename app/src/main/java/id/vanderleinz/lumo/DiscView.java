@@ -20,6 +20,13 @@ final class DiscView extends View {
     private long lastFrame;
     private boolean playing;
     private float angle;
+    private boolean motion = true;
+
+    void setMotion(boolean enabled) {
+        motion = enabled;
+        lastFrame = 0;
+        invalidate();
+    }
 
     void setPlaying(boolean playing) {
         if (this.playing == playing) return;
@@ -35,6 +42,7 @@ final class DiscView extends View {
     }
 
     void setArtwork(Bitmap bitmap) {
+        if (bitmap != null && bitmap.isRecycled()) bitmap = null;
         if (bitmap == sourceArtwork) return;
         sourceArtwork = bitmap;
         artwork = bitmap;
@@ -64,10 +72,10 @@ final class DiscView extends View {
         float scale = Math.min(getWidth(), getHeight()) / 100f;
         canvas.translate((getWidth() - 100 * scale) / 2, (getHeight() - 100 * scale) / 2);
         canvas.scale(scale, scale);
-        boolean animate = playing && android.animation.ValueAnimator.areAnimatorsEnabled()
+        boolean animate = motion && playing && android.animation.ValueAnimator.areAnimatorsEnabled()
                 && isShown() && getWindowVisibility() == VISIBLE;
         long now = SystemClock.uptimeMillis();
-        if (animate && lastFrame != 0) angle = (angle + Math.min(50, now - lastFrame) * 0.08f) % 360f;
+        if (animate && lastFrame != 0) angle = (angle + Math.min(50, now - lastFrame) * 0.045f) % 360f;
         lastFrame = animate ? now : 0;
         canvas.rotate(angle, 50, 50);
         paint.setColor(0xffc49779);

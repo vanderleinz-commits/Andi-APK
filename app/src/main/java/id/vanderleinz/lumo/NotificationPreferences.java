@@ -4,6 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 final class NotificationPreferences {
+    static final String PET_SIZE = "pet_size_dp";
+    static final String ALERT_TIME = "alert_time_ms";
+    static final String DANCE = "dance";
+    static final String PRIVATE_PREVIEWS = "private_previews";
     static final String GLASSES = "andi_glasses";
     static final String CHARACTER = "andi_character";
     static final String BUBBLE_MOTION = "bubble_motion";

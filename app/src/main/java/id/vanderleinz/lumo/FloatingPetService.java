@@ -58,7 +58,8 @@ public final class FloatingPetService extends Service {
     static final String ACTION_STATE = "id.vanderleinz.andi.OVERLAY_STATE";
     static final String ACTION_START_FOCUS = "id.vanderleinz.andi.START_FOCUS";
     static final String ACTION_CANCEL_FOCUS = "id.vanderleinz.andi.CANCEL_FOCUS";
-    private static final long FOCUS_LENGTH_MS = 25 * 60_000L;
+    static final String ACTION_OPEN_MUSIC = "id.vanderleinz.andi.OPEN_MUSIC";
+    private long focusLength = 25 * 60_000L;
     private static long focusEnd;
     private static final String ACTION_HIDE = "id.vanderleinz.andi.HIDE";
     private static final String CHANNEL = "floating_andi";
@@ -114,9 +115,12 @@ public final class FloatingPetService extends Service {
     private final Runnable endReminder = this::endReminder;
     private boolean capturing;
     private DiscView disc;
+    private TrackBar timeline;
+    private boolean musicPlaying;
     private boolean bubbleOnRight;
     private boolean bubbleAdded;
     private boolean keyboardVisible;
+    private boolean screenAwake = true;
     private boolean tucked;
     private Alert currentAlert;
     private final Map<String, QuietCount> quietCounts = new LinkedHashMap<>();
@@ -156,7 +160,15 @@ public final class FloatingPetService extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final SharedPreferences.OnSharedPreferenceChangeListener previewSettingsChanged =
             (settings, key) -> {
-                if (key == null || key.startsWith(NotificationPreferences.APP_PREFIX)) clearAlert();
+                if (key == null || key.startsWith(NotificationPreferences.APP_PREFIX)
+                        || NotificationPreferences.PRIVATE_PREVIEWS.equals(key)) clearMessagePreviews();
+                if (pet != null && NotificationPreferences.PET_SIZE.equals(key)) {
+                    params.width = params.height = dp(settings.getInt(NotificationPreferences.PET_SIZE, 104));
+                    restorePosition();
+                    updatePetLayout();
+                    updateBubble();
+                }
+                if (pet != null && NotificationPreferences.DANCE.equals(key)) updateDance();
                 if (NotificationPreferences.AUTO_TUCK.equals(key)) updateTuckedState();
                 if (pet != null && (key == null || NotificationPreferences.GLASSES.equals(key))) {
                     pet.setGlasses(settings.getBoolean(NotificationPreferences.GLASSES, false));
@@ -168,7 +180,10 @@ public final class FloatingPetService extends Service {
                     closeQuickMenu(false);
                     rebuildShortcuts();
                 }
-                if (pet != null && NotificationPreferences.BUBBLE_MOTION.equals(key) && !motionEnabled()) {
+                if (pet != null && NotificationPreferences.BUBBLE_MOTION.equals(key)) {
+                    pet.setMotion(motionEnabled());
+                    disc.setMotion(motionEnabled());
+                    if (motionEnabled()) return;
                     if (quickClosing) closeQuickMenu(false);
                     else {
                         cancelOrbitAnimation();
@@ -179,7 +194,7 @@ public final class FloatingPetService extends Service {
                     setLyricsEnabled(settings.getBoolean(NotificationPreferences.LYRICS_CONSENT, false));
                 }
                 if (NotificationPreferences.QUIET.equals(key)) {
-                    clearAlert();
+                    clearMessagePreviews();
                     if (settings.getBoolean(NotificationPreferences.QUIET, false)) quietCounts.clear();
                     else showQuietSummary();
                 }
@@ -189,6 +204,7 @@ public final class FloatingPetService extends Service {
         changeFocus(false);
         showAlert(null, "Andi", "Fokus selesai", "Waktunya istirahat.", null);
         NotificationManager manager = getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
         manager.createNotificationChannel(new NotificationChannel(
                 FOCUS_CHANNEL, "Sesi fokus Andi", NotificationManager.IMPORTANCE_DEFAULT));
         manager.notify(FOCUS_DONE_ID, new Notification.Builder(this, FOCUS_CHANNEL)
@@ -200,8 +216,13 @@ public final class FloatingPetService extends Service {
     };
     private final BroadcastReceiver screenState = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
-            if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) clearAlert();
-            else if (focusEnd != 0) {
+            screenAwake = !Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
+            if (!screenAwake) clearAlert();
+            if (pet != null) {
+                pet.setSuspended(tucked || !screenAwake);
+                showPanel(0);
+            }
+            if (screenAwake && focusEnd != 0) {
                 main.removeCallbacks(finishFocus);
                 main.postDelayed(finishFocus, focusRemaining());
             }
@@ -218,10 +239,10 @@ public final class FloatingPetService extends Service {
 
     private void changeFocus(boolean start) {
         main.removeCallbacks(finishFocus);
-        focusEnd = start ? SystemClock.elapsedRealtime() + FOCUS_LENGTH_MS : 0;
+        focusEnd = start ? SystemClock.elapsedRealtime() + focusLength : 0;
         if (start) {
             clearAlert();
-            main.postDelayed(finishFocus, FOCUS_LENGTH_MS);
+            main.postDelayed(finishFocus, focusLength);
         }
         updateTuckedState();
         getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, createNotification());
@@ -275,7 +296,11 @@ public final class FloatingPetService extends Service {
                 if (pet == null) showPet();
                 if (reminder) showReminder(intent.getStringExtra("title"));
                 if (intent != null && ACTION_START_FOCUS.equals(intent.getAction()) && focusEnd == 0) {
+                    int minutes = intent.getIntExtra("minutes", 25);
+                    focusLength = Math.max(1, Math.min(60, minutes)) * 60_000L;
                     changeFocus(true);
+                } else if (intent != null && ACTION_OPEN_MUSIC.equals(intent.getAction())) {
+                    setMusicCard(true);
                 } else if (intent != null && ACTION_CANCEL_FOCUS.equals(intent.getAction())) {
                     changeFocus(false);
                 }
@@ -300,7 +325,7 @@ public final class FloatingPetService extends Service {
                     .createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
         }
         windows = overlayContext.getSystemService(WindowManager.class);
-        int size = Math.round(104 * overlayContext.getResources().getDisplayMetrics().density);
+        int size = dp(NotificationPreferences.get(this).getInt(NotificationPreferences.PET_SIZE, 104));
         params = new WindowManager.LayoutParams(size, size,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
@@ -312,6 +337,7 @@ public final class FloatingPetService extends Service {
 
         PetView companion = new PetView(overlayContext);
         companion.setFloating();
+        companion.setMotion(motionEnabled());
         SharedPreferences appearance = NotificationPreferences.get(this);
         companion.setCharacter(NotificationPreferences.character(appearance));
         companion.setGlasses(appearance.getBoolean(NotificationPreferences.GLASSES, false));
@@ -353,11 +379,11 @@ public final class FloatingPetService extends Service {
         bubble = new LinearLayout(overlayContext);
         bubble.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable cardBackground = new GradientDrawable();
-        cardBackground.setCornerRadius(dp(13));
+        cardBackground.setCornerRadius(dp(20));
         cardBackground.setColor(CREAM);
         cardBackground.setStroke(dp(2), INK);
         GradientDrawable shadow = new GradientDrawable();
-        shadow.setCornerRadius(dp(13));
+        shadow.setCornerRadius(dp(20));
         shadow.setColor(INK);
         android.graphics.drawable.LayerDrawable card = new android.graphics.drawable.LayerDrawable(
                 new Drawable[]{shadow, cardBackground});
@@ -388,7 +414,8 @@ public final class FloatingPetService extends Service {
         row.setMinimumHeight(dp(39));
         musicPanel.addView(row);
         disc = new DiscView(overlayContext);
-        LinearLayout.LayoutParams discParams = new LinearLayout.LayoutParams(dp(34), dp(34));
+        disc.setMotion(motionEnabled());
+        LinearLayout.LayoutParams discParams = new LinearLayout.LayoutParams(dp(40), dp(40));
         discParams.rightMargin = dp(6);
         row.addView(disc, discParams);
         LinearLayout musicDetails = new LinearLayout(overlayContext);
@@ -415,6 +442,8 @@ public final class FloatingPetService extends Service {
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             }
         });
+        timeline = new TrackBar(overlayContext);
+        musicPanel.addView(timeline, new LinearLayout.LayoutParams(-1, dp(32)));
         LinearLayout controls = new LinearLayout(overlayContext);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         musicPanel.addView(controls);
@@ -675,8 +704,16 @@ public final class FloatingPetService extends Service {
         cancelOrbitAnimation();
         for (Shortcut shortcut : shortcuts) {
             if (!shortcut.attached) continue;
-            windows.removeViewImmediate(shortcut.button);
+            removeWindow(shortcut.button);
             shortcut.attached = false;
+        }
+    }
+
+    private void removeWindow(View window) {
+        try {
+            windows.removeViewImmediate(window);
+        } catch (IllegalArgumentException | SecurityException error) {
+            Log.d("AndiOverlay", "Window was already removed", error);
         }
     }
 
@@ -689,6 +726,7 @@ public final class FloatingPetService extends Service {
 
     void updateLyrics(CharSequence title, CharSequence artist, long duration, PlaybackState state) {
         if (lyrics != null) lyrics.updateTrack(title, artist, duration, state);
+        if (timeline != null) timeline.update(title, artist, duration, state);
     }
 
     private void openCalendar() {
@@ -882,6 +920,7 @@ public final class FloatingPetService extends Service {
         boolean next = capturing || (!reminderShowing && (focusEnd != 0 || (automatic && keyboardVisible)));
         if (tucked == next) return;
         tucked = next;
+        pet.setSuspended(tucked || !screenAwake);
         params.alpha = tucked ? 0f : 1f;
         if (tucked) {
             quickClosing = false;
@@ -891,11 +930,7 @@ public final class FloatingPetService extends Service {
         } else {
             params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
         }
-        try {
-            windows.updateViewLayout(pet, params);
-        } catch (IllegalArgumentException | SecurityException error) {
-            Log.w("AndiOverlay", "Could not update Andi visibility", error);
-        }
+        updatePetLayout();
         if (tucked) {
             // Return any current card to the front of the queue until it can be read.
             main.removeCallbacks(expireAlert);
@@ -910,9 +945,24 @@ public final class FloatingPetService extends Service {
         }
     }
 
+    private void updatePetLayout() {
+        try {
+            windows.updateViewLayout(pet, params);
+        } catch (WindowManager.BadTokenException | WindowManager.InvalidDisplayException
+                 | IllegalArgumentException | SecurityException error) {
+            Log.w("AndiOverlay", "Window is no longer available", error);
+            stopSelf();
+        }
+    }
+
+    private boolean canOpen(Alert alert) {
+        return alert != null && alert.destination != null
+                && (Build.VERSION.SDK_INT < 31 || alert.destination.isActivity());
+    }
+
     private void activateAlert() {
         Alert alert = currentAlert;
-        if (alert == null || alert.destination == null || !alert.destination.isActivity()) return;
+        if (!canOpen(alert)) return;
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 ActivityOptions options = ActivityOptions.makeBasic();
@@ -933,7 +983,7 @@ public final class FloatingPetService extends Service {
     }
 
     void showAlert(Drawable appIcon, String source, String sender, String message, PendingIntent destination) {
-        if (bubble == null || temporaryReminder) return;
+        if (bubble == null || temporaryReminder || !screenAwake) return;
         if (pendingAlerts.size() >= 8) pendingAlerts.removeFirst();
         pendingAlerts.addLast(new Alert(appIcon, source, sender, message, destination));
         if (!alertActive && !tucked) advanceAlert();
@@ -952,7 +1002,7 @@ public final class FloatingPetService extends Service {
         }
         currentAlert = alert;
         alertView.setMaxLines(alert.destination == null && "Andi".equals(alert.source) ? 5 : 3);
-        alertPanel.setClickable(alert.destination != null && alert.destination.isActivity());
+        alertPanel.setClickable(canOpen(alert));
         alertIcon.setImageTintList(alert.icon == null ? ColorStateList.valueOf(INK) : null);
         if (alert.icon == null) alertIcon.setImageResource(R.drawable.ic_notification);
         else alertIcon.setImageDrawable(alert.icon);
@@ -971,8 +1021,15 @@ public final class FloatingPetService extends Service {
         pet.react();
         showPanel(1);
         if (!reminderShowing || !"Pengingat".equals(alert.sender) || !"Andi".equals(alert.source)) {
-            main.postDelayed(expireAlert, 3500);
+            int duration = NotificationPreferences.get(this).getInt(NotificationPreferences.ALERT_TIME, 3500);
+            main.postDelayed(expireAlert, duration);
         }
+    }
+
+    void clearMessagePreviews() {
+        pendingAlerts.clear();
+        if (!reminderShowing || currentAlert == null || !"Pengingat".equals(currentAlert.sender)
+                || !"Andi".equals(currentAlert.source)) clearAlert();
     }
 
     void clearAlert() {
@@ -991,7 +1048,8 @@ public final class FloatingPetService extends Service {
         if (bubble == null) return;
         hasMusic = title != null;
         disc.setArtwork(art);
-        disc.setPlaying(playing);
+        musicPlaying = playing;
+        updateDance();
         playPause.setImageResource(playing ? R.drawable.ic_andi_pause : R.drawable.ic_andi_play);
         if (title == null) updateLyrics(null, null, 0, null);
         playPause.setContentDescription(playing ? "Jeda" : "Putar");
@@ -1007,11 +1065,19 @@ public final class FloatingPetService extends Service {
         showPanel(0);
     }
 
+    private void updateDance() {
+        pet.setDancing(musicPlaying && !temporaryReminder
+                && NotificationPreferences.get(this).getBoolean(NotificationPreferences.DANCE, true));
+    }
+
     private void showPanel(int direction) {
         boolean showQuick = showingQuickMenu();
         boolean showMusic = !alertActive && !showQuick && !temporaryReminder && hasMusic && musicRequested;
         if (quickClosing && !showQuick) quickClosing = false;
-        lyrics.setCardVisible(showMusic && !tucked);
+        boolean visible = showMusic && !tucked && screenAwake;
+        disc.setPlaying(visible && musicPlaying);
+        timeline.setCardVisible(visible);
+        lyrics.setCardVisible(visible);
         alertPanel.setVisibility(alertActive ? View.VISIBLE : View.GONE);
         musicPanel.setVisibility(showMusic ? View.VISIBLE : View.GONE);
         updateBubble();
@@ -1030,7 +1096,11 @@ public final class FloatingPetService extends Service {
     }
 
     private void toggleMusicCard() {
-        musicRequested = !musicRequested;
+        setMusicCard(!musicRequested);
+    }
+
+    private void setMusicCard(boolean open) {
+        musicRequested = open;
         NotificationPreferences.get(this).edit()
                 .putBoolean(NotificationPreferences.MUSIC_CARD_OPEN, musicRequested).apply();
         if (quickOpen || quickClosing) closeQuickMenu(false);
@@ -1073,7 +1143,7 @@ public final class FloatingPetService extends Service {
         bubbleOnRight = spaceRight >= spaceLeft;
         int available = Math.max(spaceLeft, spaceRight);
         boolean compact = alertActive && alertView.getVisibility() == View.GONE;
-        int preferredWidth = dp(compact ? 48 : 246);
+        int preferredWidth = dp(compact ? 48 : 266);
         boolean beside = available >= dp(compact ? 44 : 200);
         disc.setVisibility(View.VISIBLE);
         bubbleParams.width = Math.min(preferredWidth, beside ? available : Math.max(1, width - 2 * edge));
@@ -1119,12 +1189,14 @@ public final class FloatingPetService extends Service {
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Andi sedang melayang")
-                .setContentText(focusEnd != 0 ? "Sesi fokus 25 menit sedang berjalan." : "Geser Andi, atau tahan untuk menyembunyikannya.")
+                .setContentText(focusEnd != 0 ? "Fokus " + (focusLength / 60_000) + " menit" : "Geser Andi, atau tahan untuk menyembunyikannya.")
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(
                         R.drawable.ic_notification, "Sembunyikan", hide).build())
                 .setOngoing(true);
         if (focusEnd != 0) {
+            builder.setWhen(System.currentTimeMillis() + focusRemaining())
+                    .setUsesChronometer(true).setChronometerCountDown(true);
             PendingIntent cancel = PendingIntent.getService(this, 2,
                     new Intent(this, FloatingPetService.class).setAction(ACTION_CANCEL_FOCUS), pendingFlags);
             builder.addAction(new Notification.Action.Builder(R.drawable.ic_notification, "Akhiri fokus", cancel).build());
@@ -1138,7 +1210,7 @@ public final class FloatingPetService extends Service {
         if (pet != null) pet.post(() -> {
             if (pet == null) return;
             restorePosition();
-            windows.updateViewLayout(pet, params);
+            updatePetLayout();
             updateBubble();
         });
     }
@@ -1188,6 +1260,7 @@ public final class FloatingPetService extends Service {
     public void onDestroy() {
         PhoneEvents.detach(this);
         if (lyrics != null) lyrics.close();
+        if (timeline != null) timeline.setCardVisible(false);
         hideShortcuts();
         if (torchManager != null) torchManager.unregisterTorchCallback(torchStatus);
         NotificationPreferences.get(this).unregisterOnSharedPreferenceChangeListener(previewSettingsChanged);
@@ -1195,10 +1268,10 @@ public final class FloatingPetService extends Service {
         unregisterReceiver(screenState);
         main.removeCallbacksAndMessages(null);
         focusEnd = 0;
-        if (bubble != null && bubbleAdded) windows.removeViewImmediate(bubble);
+        if (bubble != null && bubbleAdded) removeWindow(bubble);
         bubble = null;
         if (pet != null) {
-            windows.removeViewImmediate(pet);
+            removeWindow(pet);
             pet = null;
         }
         stopForeground(STOP_FOREGROUND_REMOVE);
@@ -1299,10 +1372,7 @@ public final class FloatingPetService extends Service {
                     tracking = true;
                     dragging = false;
                     held = false;
-                    if (tapPending) {
-                        main.removeCallbacks(singleTap);
-                        main.postDelayed(singleTap, ViewConfiguration.getDoubleTapTimeout());
-                    }
+                    if (tapPending) main.removeCallbacks(singleTap);
                     cancelHold();
                     main.postDelayed(hold, 3000);
                     break;
@@ -1320,13 +1390,14 @@ public final class FloatingPetService extends Service {
                         Point bounds = movementBounds();
                         params.x = clamp(initialX + Math.round(dx), bounds.x);
                         params.y = clamp(initialY + Math.round(dy), bounds.y);
-                        windows.updateViewLayout(view, params);
+                        updatePetLayout();
                         updateBubble();
                     }
                     break;
                 case MotionEvent.ACTION_POINTER_DOWN:
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    if (event.getActionMasked() != MotionEvent.ACTION_UP) cancelTap();
                     cancelHold();
                     if (dragging) {
                         savePosition();

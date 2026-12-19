@@ -3,7 +3,7 @@ name: Build Andi debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'android-*']
 
 permissions:
   contents: read
@@ -29,7 +29,7 @@ jobs:
           fi
       - name: Build and verify debug APK
         run: |
-          bash ./gradlew --no-daemon :app:assembleDebug
+          bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
           apk=app/build/outputs/apk/debug/app-debug.apk
           "${ANDROID_HOME}/build-tools/35.0.0/apksigner" verify "$apk"
           cp "$apk" Andi-debug.apk
@@ -39,3 +39,36 @@ jobs:
           name: Andi-debug
           path: Andi-debug.apk
           if-no-files-found: error
+
+  emulator:
+    if: startsWith(github.ref, 'refs/heads/android-') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [30, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          profile: pixel_5
+          script: bash ./gradlew --no-daemon :app:connectedDebugAndroidTest
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-report-${{ matrix.api }}
+          path: app/build/reports/androidTests/
