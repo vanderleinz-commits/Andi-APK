@@ -5,6 +5,8 @@ import android.content.res.ColorStateList;
 import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -25,7 +27,7 @@ final class TrackBar extends LinearLayout implements SeekBar.OnSeekBarChangeList
         super(context);
         setGravity(Gravity.CENTER_VERTICAL);
         elapsed = timeLabel(context);
-        bar = new SeekBar(context);
+        bar = new PositionSlider(context);
         bar.setMax(1000);
         bar.setContentDescription("Posisi lagu");
         bar.setProgressTintList(ColorStateList.valueOf(0xff236b55));
@@ -55,13 +57,20 @@ final class TrackBar extends LinearLayout implements SeekBar.OnSeekBarChangeList
             total.setText(TrackTime.format(length));
             bar.setEnabled((state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
         }
+        if (!show || !bar.isEnabled() || !track.equals(scrubTrack)) {
+            scrubbing = false;
+            bar.setPressed(false);
+        }
         refresh();
     }
 
     void setCardVisible(boolean active) {
         if (visible == active) return;
         visible = active;
-        if (!active) scrubbing = false;
+        if (!active) {
+            scrubbing = false;
+            bar.setPressed(false);
+        }
         refresh();
     }
 
@@ -76,12 +85,69 @@ final class TrackBar extends LinearLayout implements SeekBar.OnSeekBarChangeList
         if (playing && ms < duration) postDelayed(tick, 500);
     }
 
-    @Override public void onStartTrackingTouch(SeekBar seekBar) {
-        scrubbing = true;
-        scrubTrack = track;
-        removeCallbacks(tick);
+    // Commit a drag once on finger-up. A cancelled gesture must not seek.
+    private final class PositionSlider extends SeekBar {
+        PositionSlider(Context context) {
+            super(context);
+        }
+
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if (!isEnabled() || !visible) return false;
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    setPressed(true);
+                    scrubbing = true;
+                    scrubTrack = track;
+                    TrackBar.this.removeCallbacks(tick);
+                    previewPosition(event.getX());
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (scrubbing) previewPosition(event.getX());
+                    return true;
+                case MotionEvent.ACTION_UP:
+                    if (scrubbing && track.equals(scrubTrack)) {
+                        previewPosition(event.getX());
+                        PhoneEvents.seekTo(Math.round(duration * (getProgress() / 1000.0)));
+                        performClick();
+                    }
+                    finishGesture();
+                    return true;
+                case MotionEvent.ACTION_CANCEL:
+                case MotionEvent.ACTION_POINTER_DOWN:
+                    finishGesture();
+                    return true;
+                default:
+                    return true;
+            }
+        }
+
+        @Override public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+
+        private void previewPosition(float x) {
+            int width = Math.max(1, getWidth() - getPaddingLeft() - getPaddingRight());
+            float ratio = Math.max(0, Math.min(1, (x - getPaddingLeft()) / width));
+            if (getLayoutDirection() == View.LAYOUT_DIRECTION_RTL) ratio = 1 - ratio;
+            setProgress(Math.round(ratio * getMax()));
+            elapsed.setText(TrackTime.format(Math.round(duration * (double) ratio)));
+        }
+
+        private void finishGesture() {
+            setPressed(false);
+            getParent().requestDisallowInterceptTouchEvent(false);
+            scrubbing = false;
+            TrackBar.this.removeCallbacks(tick);
+            if (visible) TrackBar.this.postDelayed(tick, 650);
+        }
     }
 
+    @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+    @Override public void onStopTrackingTouch(SeekBar seekBar) { }
+
+    // Keyboard and accessibility actions still use the platform seek bar.
     @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
         if (!fromUser || !visible) return;
         long position = Math.round(duration * (progress / 1000.0));
@@ -89,12 +155,8 @@ final class TrackBar extends LinearLayout implements SeekBar.OnSeekBarChangeList
         if (!scrubbing) PhoneEvents.seekTo(position);
     }
 
-    @Override public void onStopTrackingTouch(SeekBar seekBar) {
-        if (scrubbing && visible && bar.isEnabled() && track.equals(scrubTrack)) {
-            PhoneEvents.seekTo(Math.round(duration * (bar.getProgress() / 1000.0)));
-        }
-        scrubbing = false;
+    @Override protected void onDetachedFromWindow() {
         removeCallbacks(tick);
-        if (visible) postDelayed(tick, 700);
+        super.onDetachedFromWindow();
     }
 }

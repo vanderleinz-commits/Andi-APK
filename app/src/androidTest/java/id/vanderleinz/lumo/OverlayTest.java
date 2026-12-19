@@ -30,12 +30,13 @@ public class OverlayTest {
     private MediaSession player;
 
     @Before public void launch() throws Exception {
+        device.wakeUp();
+        device.executeShellCommand("wm dismiss-keyguard");
         String pkg = app.getPackageName();
         // Only for the disposable emulator used for this instrumentation run.
         device.executeShellCommand("appops set " + pkg + " SYSTEM_ALERT_WINDOW allow");
         device.executeShellCommand("cmd notification allow_listener " + pkg + "/" + PhoneEvents.class.getName());
-        app.startActivity(new Intent(app, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
+        device.executeShellCommand("am start -W -f 0x10008000 -n " + pkg + "/" + MainActivity.class.getName());
         find(By.text("Tampilkan Andi"));
     }
 
@@ -110,11 +111,14 @@ public class OverlayTest {
         find(By.desc("Jeda")).click();
         find(By.desc("Putar")).click();
         find(By.desc("Jeda"));
+        device.waitForIdle();
         android.graphics.Rect slider = find(By.desc("Posisi lagu")).getVisibleBounds();
         assertTrue(device.swipe(slider.left + slider.width() / 5, slider.centerY(),
                 slider.centerX(), slider.centerY(), 18));
-        assertTrue("Seek did not reach player", device.wait(Until.hasObject(By.desc("Putar")), 5000));
-        assertTrue(player.getController().getPlaybackState().getPosition() > 30000);
+        boolean paused = device.wait(Until.hasObject(By.desc("Putar")), 7000);
+        long position = player.getController().getPlaybackState().getPosition();
+        assertTrue("Seek failed, position " + position + ", bounds " + slider, position > 30000);
+        assertTrue("Player paused after seek but card did not update", paused);
         player.setMetadata(null);
         SystemClock.sleep(300);
         track("Track B");

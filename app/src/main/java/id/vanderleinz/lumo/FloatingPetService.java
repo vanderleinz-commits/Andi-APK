@@ -448,7 +448,7 @@ public final class FloatingPetService extends Service {
             }
         });
         timeline = new TrackBar(overlayContext);
-        musicPanel.addView(timeline, new LinearLayout.LayoutParams(-1, dp(32)));
+        musicPanel.addView(timeline, new LinearLayout.LayoutParams(-1, dp(40)));
         LinearLayout controls = new LinearLayout(overlayContext);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         musicPanel.addView(controls);
