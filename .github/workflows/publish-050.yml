@@ -1,0 +1,46 @@
+name: Publish verified Andi Android 0.5.0
+on:
+  push:
+    branches: [release-andi-0.5.0]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BUILD_SHA: 74eba72f5e7d0718f089d91430774681095903ef
+      BUILD_RUN: '50580116085'
+    steps:
+      - name: Verify and publish the tested APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/$BUILD_RUN" > run.json
+          jq -e '.head_sha == env.BUILD_SHA and .conclusion == "success"' run.json
+          gh run download "$BUILD_RUN" -n Andi-debug
+          mv Andi-debug.apk Andi-0.5.0-debug.apk
+          apk=Andi-0.5.0-debug.apk
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" verify --print-certs "$apk" > new-signer.txt
+          "$tools/aapt" dump badging "$apk" > package.txt
+          grep -F "package: name='id.vanderleinz.andi' versionCode='19' versionName='0.5.0'" package.txt
+          gh release download v0.4.7 -p Andi-0.4.7-debug.apk
+          "$tools/apksigner" verify --print-certs Andi-0.4.7-debug.apk > old-signer.txt
+          cat > notes.md <<'NOTES'
+          APK debug untuk Android 8 ke atas
+
+          - Beranda, Gaya, dan Izin dengan akses melayang langsung dari layar pertama.
+          - Karakter menari, tiga ukuran, mode privat, dan durasi kartu notifikasi.
+          - Kontrol posisi lagu untuk pemutar yang mendukung dan fokus 10, 25, 45, atau 60 menit.
+          - Perbaikan kompatibilitas notifikasi pada Android lama, pergantian sesi musik, dan penutupan kartu.
+          NOTES
+          if ! diff -q old-signer.txt new-signer.txt; then
+            echo "Tanda tangan debug berbeda dari v0.4.7. Catat pengingat dan pengaturan sebelum menghapus aplikasi lama. Android menghapus data lokal saat aplikasi dihapus." >> notes.md
+            echo 'Different debug certificates'
+          fi
+          sha256sum "$apk"
+          gh release create v0.5.0 "$apk" --target "$BUILD_SHA" --title 'Andi Android 0.5.0' --notes-file notes.md
