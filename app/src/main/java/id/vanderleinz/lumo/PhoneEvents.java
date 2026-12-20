@@ -63,14 +63,14 @@ public final class PhoneEvents extends NotificationListenerService {
         reloadActiveSessions();
         if (!musicShown) overlay.showMusic(null, null, null, false, 0);
     };
-    // Some players deliver the controller callback before getPlaybackState catches up.
-    // Re-read the active controller once more after a transport command settles.
-    private final Runnable reconcilePlayback = this::publishMusic;
+    // Re-query the session manager during a handoff. Reading only the current
+    // controller can keep returning the old title on Android 11.
+    private final Runnable reconcilePlayback = this::reloadActiveSessions;
 
     private void reconcileSoon() {
         main.removeCallbacks(reconcilePlayback);
-        main.postDelayed(reconcilePlayback, 300);
-        main.postDelayed(reconcilePlayback, 950);
+        main.postDelayed(reconcilePlayback, 350);
+        main.postDelayed(reconcilePlayback, 1200);
     }
 
     private final NotificationDeduplicator recentMessages = new NotificationDeduplicator();
@@ -81,7 +81,10 @@ public final class PhoneEvents extends NotificationListenerService {
             if (overlay != null && connected == PhoneEvents.this) reconcileSoon();
         }
         @Override public void onQueueChanged(List<MediaSession.QueueItem> value) { publishMusic(); }
-        @Override public void onPlaybackStateChanged(PlaybackState value) { publishMusic(); }
+        @Override public void onPlaybackStateChanged(PlaybackState value) {
+            publishMusic();
+            if (clearMusicPending) reconcileSoon();
+        }
         @Override public void onSessionDestroyed() {
             if (connected != PhoneEvents.this || manager == null) return;
             // Read after the session manager can remove the destroyed session.
@@ -540,13 +543,15 @@ public final class PhoneEvents extends NotificationListenerService {
 
     static void control(long action) {
         PhoneEvents listener = connected;
-        if (listener == null || listener.selected == null) return;
+        if (listener == null) return;
         try {
-            listener.sendControl(action);
-            listener.reconcileSoon();
+            listener.reloadActiveSessions();
+            if (listener.selected != null) listener.sendControl(action);
         } catch (RuntimeException error) {
             Log.w("AndiMusic", "Player rejected the requested control", error);
+        } finally {
             listener.publishMusic();
+            listener.reconcileSoon();
         }
     }
 
