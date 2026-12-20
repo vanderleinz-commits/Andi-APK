@@ -75,22 +75,41 @@ public final class PhoneEvents extends NotificationListenerService {
 
     private final NotificationDeduplicator recentMessages = new NotificationDeduplicator();
 
-    private final MediaController.Callback changes = new MediaController.Callback() {
-        @Override public void onMetadataChanged(MediaMetadata value) {
-            publishMusic();
-            if (overlay != null && connected == PhoneEvents.this) reconcileSoon();
+    // Keep each callback tied to its controller. During a track transition the
+    // callback may already contain the new title while getMetadata still lags.
+    private final java.util.Map<MediaController, SessionChanges> callbacks = new java.util.HashMap<>();
+
+    private final class SessionChanges extends MediaController.Callback {
+        final MediaController controller;
+        MediaMetadata metadata;
+        boolean delivered;
+
+        SessionChanges(MediaController controller) {
+            this.controller = controller;
         }
-        @Override public void onQueueChanged(List<MediaSession.QueueItem> value) { publishMusic(); }
+
+        @Override public void onMetadataChanged(MediaMetadata value) {
+            if (callbacks.get(controller) != this) return;
+            metadata = value;
+            delivered = true;
+            publishMusic();
+            if (overlay != null) reconcileSoon();
+        }
+
         @Override public void onPlaybackStateChanged(PlaybackState value) {
+            if (callbacks.get(controller) != this) return;
             publishMusic();
             if (clearMusicPending) reconcileSoon();
         }
-        @Override public void onSessionDestroyed() {
-            if (connected != PhoneEvents.this || manager == null) return;
-            // Read after the session manager can remove the destroyed session.
-            main.post(PhoneEvents.this::reloadActiveSessions);
+
+        @Override public void onQueueChanged(List<MediaSession.QueueItem> value) {
+            if (callbacks.get(controller) == this) publishMusic();
         }
-    };
+
+        @Override public void onSessionDestroyed() {
+            if (callbacks.get(controller) == this) main.post(PhoneEvents.this::reloadActiveSessions);
+        }
+    }
 
     private final MediaSessionManager.OnActiveSessionsChangedListener sessions = this::replaceControllers;
 
@@ -173,11 +192,12 @@ public final class PhoneEvents extends NotificationListenerService {
     private void clearControllers() {
         for (MediaController controller : controllers) {
             try {
-                controller.unregisterCallback(changes);
+                controller.unregisterCallback(callbacks.get(controller));
             } catch (RuntimeException error) {
                 Log.w("AndiMusic", "Session already closed", error);
             }
         }
+        callbacks.clear();
         controllers.clear();
     }
 
@@ -187,7 +207,9 @@ public final class PhoneEvents extends NotificationListenerService {
         if (active != null) {
             for (MediaController controller : active) {
                 try {
+                    SessionChanges changes = new SessionChanges(controller);
                     controller.registerCallback(changes, main);
+                    callbacks.put(controller, changes);
                     controllers.add(controller);
                 } catch (RuntimeException error) {
                     Log.w("AndiMusic", "Skipping unavailable media session", error);
@@ -371,8 +393,10 @@ public final class PhoneEvents extends NotificationListenerService {
                 PlaybackState state = controller.getPlaybackState();
                 int priority = state == null ? -1 : playbackPriority(state.getState());
                 if (priority < 0) continue;
-                MediaMetadata metadata = controller.getMetadata();
-                CharSequence title = metadata == null ? null : metadata.getDescription().getTitle();
+                SessionChanges changes = callbacks.get(controller);
+                MediaMetadata metadata = changes != null && changes.delivered
+                        ? changes.metadata : controller.getMetadata();
+                CharSequence title = metadata == null ? null : songTitle(metadata);
                 if (TextUtils.isEmpty(title)) {
                     pendingPriority = Math.max(pendingPriority, priority);
                     continue;
@@ -422,7 +446,13 @@ public final class PhoneEvents extends NotificationListenerService {
         }
     }
 
+    private CharSequence songTitle(MediaMetadata metadata) {
+        CharSequence title = metadata.getText(MediaMetadata.METADATA_KEY_TITLE);
+        return TextUtils.isEmpty(title) ? metadata.getDescription().getTitle() : title;
+    }
+
     private void publishTrack(PlaybackState state, MediaMetadata metadata) {
+        CharSequence title = songTitle(metadata);
         MediaDescription description = metadata.getDescription();
         android.graphics.Bitmap art = metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art == null) art = description.getIconBitmap();
@@ -432,8 +462,8 @@ public final class PhoneEvents extends NotificationListenerService {
         main.removeCallbacks(clearMusic);
         clearMusicPending = false;
         musicShown = true;
-        overlay.updateLyrics(description.getTitle(), artist, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION), state);
-        overlay.showMusic(description.getTitle(), artist, art, state.getState() == PlaybackState.STATE_PLAYING, state.getActions());
+        overlay.updateLyrics(title, artist, metadata.getLong(MediaMetadata.METADATA_KEY_DURATION), state);
+        overlay.showMusic(title, artist, art, state.getState() == PlaybackState.STATE_PLAYING, state.getActions());
     }
 
     private void clearModesController() {

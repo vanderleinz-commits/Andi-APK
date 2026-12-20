@@ -428,6 +428,7 @@ public final class FloatingPetService extends Service {
         row.addView(musicDetails, new LinearLayout.LayoutParams(0, -2, 1));
         musicView = newBubbleText(2);
         musicView.setTextSize(12);
+        musicView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         musicView.setPadding(0, 0, 0, 0);
         musicDetails.addView(musicView);
         artistView = newBubbleText(1);
@@ -1054,6 +1055,7 @@ public final class FloatingPetService extends Service {
     void showMusic(CharSequence title, CharSequence artist, Bitmap art,
                    boolean playing, long actions) {
         if (bubble == null) return;
+        boolean titleChanged = title != null && !android.text.TextUtils.equals(title, musicView.getText());
         hasMusic = title != null;
         disc.setArtwork(art);
         musicPlaying = playing;
@@ -1073,11 +1075,14 @@ public final class FloatingPetService extends Service {
         setPlaybackEnabled(playPause, (actions & (toggle | PlaybackState.ACTION_PLAY_PAUSE)) != 0);
         setPlaybackEnabled(nextTrack, (actions & PlaybackState.ACTION_SKIP_TO_NEXT) != 0);
         if (title != null) {
-            musicView.setText(title);
+            if (titleChanged) musicView.setText(title);
             artistView.setText(artist);
             artistView.setVisibility(android.text.TextUtils.isEmpty(artist) ? View.GONE : View.VISIBLE);
         }
         showPanel(0);
+        if (titleChanged && musicView.isShown()) {
+            musicView.sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED);
+        }
     }
 
     private void updateDance() {

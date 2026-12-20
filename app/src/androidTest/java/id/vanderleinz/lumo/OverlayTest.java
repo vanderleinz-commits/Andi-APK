@@ -123,8 +123,12 @@ public class OverlayTest {
         player.setMetadata(null);
         SystemClock.sleep(300);
         track("Track B");
-        assertTrue("Replacement metadata never appeared",
-                device.wait(Until.hasObject(By.text("Track B")), 10000));
+        assertEquals("Track B", player.getController().getMetadata().getString(MediaMetadata.METADATA_KEY_TITLE));
+        if (!device.wait(Until.hasObject(By.text("Track B")), 10000)) {
+            fail("Replacement metadata missing. Previous title visible=" + device.hasObject(By.text("Track A"))
+                    + ", artist visible=" + device.hasObject(By.text("Test Artist"))
+                    + ", playing=" + device.hasObject(By.desc("Jeda")));
+        }
         device.waitForIdle();
         UiObject2 pet = find(By.descStartsWith("Andi. Ketuk"));
         android.graphics.Point point = pet.getVisibleCenter();
