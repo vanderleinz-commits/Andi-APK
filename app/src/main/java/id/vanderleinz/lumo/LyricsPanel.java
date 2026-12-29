@@ -172,7 +172,7 @@ final class LyricsPanel {
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setInstanceFollowRedirects(false);
-            connection.setRequestProperty("User-Agent", "Andi/0.5.0");
+            connection.setRequestProperty("User-Agent", "Andi/0.6.0");
             if (connection.getResponseCode() == 404) return null;
             if (connection.getResponseCode() != 200) throw new IOException("Lyrics service unavailable");
             JSONArray results;

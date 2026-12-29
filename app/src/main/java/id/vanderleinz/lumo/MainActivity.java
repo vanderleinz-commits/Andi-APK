@@ -42,15 +42,16 @@ import java.util.Map;
 public final class MainActivity extends Activity {
     static final String ACTION_LYRICS = "id.vanderleinz.andi.LYRICS";
     static final String ACTION_CALENDAR = "id.vanderleinz.andi.CALENDAR";
-    static final String ACTION_PERMISSIONS = "id.vanderleinz.andi.PERMISSIONS";
+    static final String ACTION_QUICK_ACCESS = "id.vanderleinz.andi.QUICK_ACCESS";
+    static final String ACTION_MUSIC_ACCESS = "id.vanderleinz.andi.MUSIC_ACCESS";
     private static final int REQUEST_ANDI_NOTIFICATIONS = 1;
     private static final String ASKED_FOR_NOTIFICATIONS = "asked_for_notifications";
-    private static final int NAVY = 0xff142139;
+    private static final int NAVY = 0xff101530;
     private static final int PAPER = 0xfffaf8f2;
     private static final int CREAM = 0xfffffefb;
     private static final int MUTED = 0xff48556b;
-    private static final int COCOA = 0xffffc192;
-    private static final int MINT = 0xff77e3cf;
+    private static final int COCOA = 0xffffcf91;
+    private static final int MINT = 0xff92f2c0;
     private Button toggle;
     private TextView status;
     private Button focus;
@@ -77,13 +78,19 @@ public final class MainActivity extends Activity {
     private ScrollView scroll;
     private PetStage sky;
     private PetView preview;
-    private TextView petName;
+    private final PetView[] portraits = new PetView[PetStyle.values().length];
+    private Button characters;
+    private Switch quietSwitch;
+    private Button opacity;
+    private Button nextReminder;
     private Button musicAccess;
     private Button calendar;
     private Button size;
     private Button alertTime;
     private SharedPreferences preferences;
     private String pendingAction;
+    private boolean waitingForMusic;
+    private Button nextPermission;
     private static final String SHOW = "show";
     private static final String MUSIC = "music";
     private static final String FOCUS = "focus";
@@ -95,14 +102,20 @@ public final class MainActivity extends Activity {
         preferences = NotificationPreferences.get(this);
         if (state != null) {
             pendingAction = state.getString("pending_action");
+            waitingForMusic = state.getBoolean("waiting_for_music");
             focusMinutes = state.getInt("minutes", 25);
         }
         scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.setBackgroundColor(PAPER);
+        LinearLayout shell = column();
+        shell.setBackgroundColor(PAPER);
+        shell.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout top = column();
+        top.setPadding(dp(18), dp(6), dp(18), dp(4));
+        shell.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout content = column();
         content.setGravity(Gravity.CENTER_HORIZONTAL);
-        content.setPadding(dp(18), dp(12), dp(18), dp(28));
+        content.setPadding(dp(18), 0, dp(18), dp(26));
         scroll.addView(content);
         LinearLayout panel = column();
         int width = Math.min(dp(510), Math.max(1, getResources().getDisplayMetrics().widthPixels - dp(36)));
@@ -110,18 +123,18 @@ public final class MainActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(heading("andi.", 36), new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(heading("andi.", 37), new LinearLayout.LayoutParams(0, -2, 1));
         status = label("", 13, NAVY);
         status.setTypeface(Typeface.DEFAULT_BOLD);
         status.setPadding(dp(13), dp(7), dp(13), dp(7));
         status.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
         header.addView(status);
-        add(panel, header, -2, 0);
+        add(top, header, -2, 0);
 
         LinearLayout navigation = new LinearLayout(this);
         navigation.setBackground(shape(0xffeae9e6, 24));
         navigation.setPadding(dp(3), dp(3), dp(3), dp(3));
-        add(panel, navigation, -2, 12);
+        add(top, navigation, -2, 5);
         String[] titles = {"Beranda", "Gaya", "Izin"};
         for (int i = 0; i < titles.length; i++) {
             int index = i;
@@ -132,23 +145,23 @@ public final class MainActivity extends Activity {
             navigation.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
             tabs[i] = tab;
             pages[i] = column();
-            add(panel, pages[i], -2, 16);
+            add(panel, pages[i], -2, 10);
         }
         buildHome(pages[0]);
         buildStyle(pages[1]);
         buildPermissions(pages[2]);
         selectPage(state == null ? 0 : state.getInt("page"), false);
-        setContentView(scroll);
+        setContentView(shell);
 
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            shell.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets safe = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
                 return insets;
             });
-            scroll.requestApplyInsets();
+            shell.requestApplyInsets();
         }
     }
 
@@ -183,17 +196,38 @@ public final class MainActivity extends Activity {
         preview.setMotion(preferences.getBoolean(NotificationPreferences.BUBBLE_MOTION, true));
         preview.setGlasses(preferences.getBoolean(NotificationPreferences.GLASSES, false));
         preview.setOnClickListener(view -> preview.react());
-        sky.addView(preview, new android.widget.FrameLayout.LayoutParams(-1, dp(156), Gravity.TOP));
-        petName = heading("", 16);
-        petName.setGravity(Gravity.CENTER);
-        petName.setPadding(dp(8), 0, dp(8), dp(10));
-        sky.addView(petName, new android.widget.FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        add(home, sky, dp(182), 0);
-        toggle = action("", MINT, this::toggleOverlay);
+        sky.addView(preview, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        add(home, sky, dp(174), 0);
+
+        LinearLayout strip = new LinearLayout(this);
+        for (PetStyle style : PetStyle.values()) {
+            LinearLayout cell = column();
+            cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            cell.setFocusable(true);
+            cell.setContentDescription("Pilih " + style.label);
+            PetView portrait = new PetView(this);
+            portrait.setStaticPreview();
+            portrait.setCharacter(style);
+            portrait.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            portraits[style.ordinal()] = portrait;
+            cell.addView(portrait, new LinearLayout.LayoutParams(dp(54), dp(54)));
+            TextView caption = label(style.label, 13, NAVY);
+            caption.setGravity(Gravity.CENTER);
+            caption.setTypeface(Typeface.DEFAULT_BOLD);
+            caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            cell.addView(caption);
+            cell.setOnClickListener(view -> selectCharacter(style));
+            strip.addView(cell, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        add(home, strip, -2, 12);
+        toggle = action("", NAVY, this::toggleOverlay);
+        toggle.setTextColor(CREAM);
+        toggle.setMinHeight(dp(54));
+        toggle.setTextSize(17);
         toggle.setGravity(Gravity.CENTER);
         toggle.setTypeface(Typeface.DEFAULT_BOLD);
         add(home, toggle, -2, 12);
-        add(home, heading("Aktivitas", 21), -2, 19);
+        add(home, heading("Aktivitas", 21), -2, 14);
         LinearLayout pair = new LinearLayout(this);
         pair.setBaselineAligned(false);
         focus = tile("Fokus", LILAC, R.drawable.ic_andi_focus, this::toggleFocus);
@@ -204,12 +238,14 @@ public final class MainActivity extends Activity {
         pair.addView(calendar, second);
         add(home, pair, -2, 9);
         musicAccess = action("", CREAM, () -> {
-            if (hasListenerAccess()) requestOverlay(MUSIC);
-            else explainListener();
+            requestOverlay(MUSIC);
         });
         withIcon(musicAccess, R.drawable.ic_andi_music);
         add(home, musicAccess, -2, 10);
-        Switch quietSwitch = setting("Mode tenang", preferences, NotificationPreferences.QUIET, false);
+        nextReminder = action("", CREAM, this::showCalendar);
+        withIcon(nextReminder, R.drawable.ic_andi_calendar);
+        add(home, nextReminder, -2, 9);
+        quietSwitch = setting("Mode tenang", preferences, NotificationPreferences.QUIET, false);
         add(home, quietSwitch, -2, 9);
         add(home, label("Ketuk Andi untuk pintasan, dua kali untuk musik. Tahan 3 detik untuk menyembunyikan.", 13, MUTED), -2, 12);
     }
@@ -220,7 +256,7 @@ public final class MainActivity extends Activity {
         tile.setCompoundDrawablesWithIntrinsicBounds(0, icon, 0, 0);
         tile.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(NAVY));
         tile.setCompoundDrawablePadding(dp(6));
-        tile.setMinHeight(dp(100));
+        tile.setMinHeight(dp(78));
         return tile;
     }
 
@@ -232,13 +268,16 @@ public final class MainActivity extends Activity {
 
     private void buildStyle(LinearLayout style) {
         add(style, heading("Karakter & gerakan", 21), -2, 0);
-        Button characters = action("", LILAC, () -> {});
-        renderCharacter(characters, preview, NotificationPreferences.character(preferences));
-        characters.setOnClickListener(view -> chooseCharacter(preferences, characters, preview));
+        characters = action("", LILAC, this::chooseCharacter);
+        renderCharacter(NotificationPreferences.character(preferences));
         add(style, characters, -2, 10);
         size = action("", CREAM, () -> chooseValue("Ukuran Andi", NotificationPreferences.PET_SIZE,
                 new int[]{80, 104, 124}, new String[]{"Kecil", "Sedang", "Besar"}, 104));
         add(style, size, -2, 8);
+        opacity = action("", CREAM, () -> chooseValue("Opasitas karakter", NotificationPreferences.OPACITY,
+                new int[]{55, 75, 100}, new String[]{"55%", "75%", "100%"}, 100));
+        add(style, opacity, -2, 8);
+        add(style, setting("Menempel ke tepi layar", preferences, NotificationPreferences.SNAP, false), -2, 8);
         Switch glasses = setting("Kacamata", preferences, NotificationPreferences.GLASSES, false);
         glasses.setOnCheckedChangeListener((button, checked) -> {
             preferences.edit().putBoolean(NotificationPreferences.GLASSES, checked).apply();
@@ -277,6 +316,7 @@ public final class MainActivity extends Activity {
     }
 
     private void renderOptions() {
+        opacity.setText(getString(R.string.opacity, preferences.getInt(NotificationPreferences.OPACITY, 100)));
         int dpSize = preferences.getInt(NotificationPreferences.PET_SIZE, 104);
         size.setText(getString(R.string.pet_size, dpSize == 80 ? "Kecil" : dpSize == 124 ? "Besar" : "Sedang"));
         int ms = preferences.getInt(NotificationPreferences.ALERT_TIME, 3500);
@@ -288,6 +328,7 @@ public final class MainActivity extends Activity {
         super.onSaveInstanceState(state);
         state.putInt("page", selectedPage);
         state.putString("pending_action", pendingAction);
+        state.putBoolean("waiting_for_music", waitingForMusic);
         state.putInt("minutes", focusMinutes);
     }
 
@@ -302,12 +343,17 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         renderState();
-        openRequestedPanel();
-        if (pendingAction != null) {
+        if (waitingForMusic) {
+            waitingForMusic = false;
+            if (hasListenerAccess(this)) requestOverlay(MUSIC);
+            else showPermissions();
+        } else if (pendingAction != null) {
             String action = pendingAction;
             pendingAction = null;
             if (Settings.canDrawOverlays(this)) requestOverlay(action);
+            else showPermissions();
         }
+        openRequestedPanel();
     }
 
     @Override
@@ -319,9 +365,14 @@ public final class MainActivity extends Activity {
 
     private void openRequestedPanel() {
         String action = getIntent().getAction();
-        if (ACTION_PERMISSIONS.equals(action)) {
+        if (ACTION_QUICK_ACCESS.equals(action)) {
             getIntent().setAction(null);
             showPermissions();
+            explainQuickActions();
+        } else if (ACTION_MUSIC_ACCESS.equals(action)) {
+            getIntent().setAction(null);
+            showPermissions();
+            explainListener();
         } else if (ACTION_CALENDAR.equals(action)) {
             getIntent().setAction(null);
             showCalendar();
@@ -345,19 +396,26 @@ public final class MainActivity extends Activity {
 
     private void showCalendar() {
         java.util.List<ReminderReceiver.Reminder> reminders = ReminderReceiver.list(this);
-        String[] rows = new String[reminders.size() + 1];
-        rows[0] = "Tambah pengingat";
+        String[] rows = new String[reminders.size() + 2];
+        rows[0] = "Pilih tanggal dan jam";
+        rows[1] = "Ingatkan dalam beberapa menit";
         java.text.DateFormat formatter = java.text.DateFormat.getDateTimeInstance(
                 java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT);
         for (int index = 0; index < reminders.size(); index++) {
             ReminderReceiver.Reminder reminder = reminders.get(index);
-            rows[index + 1] = formatter.format(new java.util.Date(reminder.time)) + " · " + reminder.title;
+            rows[index + 2] = formatter.format(new java.util.Date(reminder.time)) + " · " + reminder.title;
         }
         AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Kalender cepat")
                 .setItems(rows, (window, index) -> {
                     if (index == 0) pickReminderDate();
-                    else {
-                        ReminderReceiver.Reminder reminder = reminders.get(index - 1);
+                    else if (index == 1) {
+                        int[] minutes = {5, 10, 15, 30, 60};
+                        new AlertDialog.Builder(this).setTitle("Ingatkan dalam")
+                                .setItems(new String[]{"5 menit", "10 menit", "15 menit", "30 menit", "1 jam"},
+                                        (choice, i) -> saveReminder(System.currentTimeMillis() + minutes[i] * 60_000L))
+                                .setNegativeButton("Batal", null).show();
+                    } else {
+                        ReminderReceiver.Reminder reminder = reminders.get(index - 2);
                         new AlertDialog.Builder(this).setTitle(reminder.title).setMessage(rows[index])
                                 .setNegativeButton("Kembali", (confirm, which) -> showCalendar())
                                 .setPositiveButton("Hapus", (confirm, which) -> {
@@ -434,7 +492,8 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
 
-    private void chooseCharacter(SharedPreferences settings, Button picker, PetView preview) {
+    private void chooseCharacter() {
+        SharedPreferences settings = preferences;
         PetStyle selected = NotificationPreferences.character(settings);
         boolean glasses = settings.getBoolean(NotificationPreferences.GLASSES, false);
         ScrollView scroll = new ScrollView(this);
@@ -489,35 +548,53 @@ public final class MainActivity extends Activity {
             if (i % 2 == 1) cell.setMarginStart(dp(8));
             row.addView(tile, cell);
             tile.setOnClickListener(view -> {
-                settings.edit().putString(NotificationPreferences.CHARACTER, style.id).apply();
-                renderCharacter(picker, preview, style);
+                selectCharacter(style);
                 dialog.dismiss();
             });
         }
         dialog.show();
     }
 
-    private void renderCharacter(Button picker, PetView preview, PetStyle style) {
-        picker.setText(getString(R.string.character, style.label));
+    private void selectCharacter(PetStyle style) {
+        preferences.edit().putString(NotificationPreferences.CHARACTER, style.id).apply();
+        renderCharacter(style);
+        preview.react();
+    }
+
+    private void renderCharacter(PetStyle style) {
+        characters.setText(getString(R.string.character, style.label));
         sky.setSky(style);
-        petName.setText(style.label);
+        for (PetStyle candidate : PetStyle.values()) {
+            PetView portrait = portraits[candidate.ordinal()];
+            GradientDrawable tile = shape(candidate.sky, 18);
+            boolean active = candidate == style;
+            if (active) tile.setStroke(dp(3), NAVY);
+            portrait.setBackground(tile);
+            ((View) portrait.getParent()).setSelected(active);
+        }
         preview.setCharacter(style);
         preview.setContentDescription(style.label + ". Ketuk untuk melihat ekspresinya.");
     }
 
     private void chooseShortcuts(SharedPreferences settings) {
-        int selected = settings.getInt(NotificationPreferences.SHORTCUTS, NotificationPreferences.ALL_SHORTCUTS);
+        int selected = settings.getInt(NotificationPreferences.SHORTCUTS, NotificationPreferences.DEFAULT_SHORTCUTS);
         boolean[] checked = new boolean[NotificationPreferences.SHORTCUT_LABELS.length];
         for (int i = 0; i < checked.length; i++) checked[i] = (selected & (1 << i)) != 0;
-        new AlertDialog.Builder(this).setTitle("Pintasan menu Andi")
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Pilih 1–6 pintasan")
                 .setMultiChoiceItems(NotificationPreferences.SHORTCUT_LABELS, checked,
-                        (dialog, index, enabled) -> checked[index] = enabled)
+                        (window, index, enabled) -> checked[index] = enabled)
                 .setNegativeButton("Batal", null)
-                .setPositiveButton("Simpan", (dialog, which) -> {
-                    int enabled = 0;
-                    for (int i = 0; i < checked.length; i++) if (checked[i]) enabled |= 1 << i;
-                    settings.edit().putInt(NotificationPreferences.SHORTCUTS, enabled).apply();
-                }).show();
+                .setPositiveButton("Simpan", null).show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            int enabled = 0;
+            for (int i = 0; i < checked.length; i++) if (checked[i]) enabled |= 1 << i;
+            if (enabled == 0 || Integer.bitCount(enabled) > 6) {
+                Toast.makeText(this, "Pilih satu sampai enam pintasan.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            settings.edit().putInt(NotificationPreferences.SHORTCUTS, enabled).apply();
+            dialog.dismiss();
+        });
     }
 
     private void showPermissions() {
@@ -526,6 +603,12 @@ public final class MainActivity extends Activity {
 
     private void buildPermissions(LinearLayout rows) {
         add(rows, heading("Agar Andi melayang", 21), -2, 0);
+        nextPermission = action("", MINT, () -> {
+            if (!Settings.canDrawOverlays(this)) requestOverlay(SHOW);
+            else if (!hasListenerAccess(this)) explainListener();
+            else selectPage(0, true);
+        });
+        add(rows, nextPermission, -2, 10);
         overlayPermission = permissionRow(rows, "Cukup izin ini untuk menampilkan Andi. Pilih Andi dari daftar Android.",
                 () -> {
                     if (Settings.canDrawOverlays(this)) openOverlaySettings();
@@ -542,7 +625,7 @@ public final class MainActivity extends Activity {
         }
         accessibilityPermission = permissionRow(rows,
                 "Pilih Andi · Tombol cepat untuk aksi Daya, Kunci, dan Screenshot. Kunci dan Screenshot perlu Android 9.",
-                () -> openSetting(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                this::explainQuickActions);
         if (Build.VERSION.SDK_INT >= 33) {
             Button appInfo = permissionRow(rows,
                     "Jika akses dibatasi, buka Info aplikasi, ketuk ⋮, pilih Izinkan setelan terbatas, lalu kembali untuk mengaktifkan aksesnya.",
@@ -561,9 +644,7 @@ public final class MainActivity extends Activity {
         Button button = action("", CREAM, action);
         add(rows, button, -2, 8);
 
-        TextView explanation = new TextView(this);
-        explanation.setText(description);
-        explanation.setTextSize(13);
+        TextView explanation = label(description, 13, MUTED);
         explanation.setPadding(dp(6), 0, dp(6), dp(4));
         add(rows, explanation, -2, 1);
         return button;
@@ -571,7 +652,10 @@ public final class MainActivity extends Activity {
 
     private void renderPermissionStatus() {
         NotificationManager notifications = getSystemService(NotificationManager.class);
-        boolean listening = hasListenerAccess();
+        boolean listening = hasListenerAccess(this);
+        boolean floating = Settings.canDrawOverlays(this);
+        nextPermission.setText(!floating ? "Aktifkan izin melayang" :
+                listening ? "Siap digunakan · ke Beranda" : "Opsional · hubungkan musik & pesan");
         musicAccess.setText(listening ? "Buka kartu musik" : "Hubungkan musik & notifikasi");
         setPermissionStatus(overlayPermission, "Tampil di atas aplikasi", Settings.canDrawOverlays(this));
         setPermissionStatus(listenerPermission, "Akses notifikasi dan musik", listening);
@@ -595,19 +679,31 @@ public final class MainActivity extends Activity {
         button.setTextColor(enabled ? 0xff186556 : NAVY);
     }
 
-    private boolean hasListenerAccess() {
+    static boolean hasListenerAccess(Context context) {
         return Build.VERSION.SDK_INT >= 27
-                ? getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(
-                        new ComponentName(this, PhoneEvents.class))
+                ? context.getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(
+                        new ComponentName(context, PhoneEvents.class))
                 : PhoneEvents.isConnected();
+    }
+
+    private void explainQuickActions() {
+        new AlertDialog.Builder(this).setTitle("Tombol sistem")
+                .setMessage("Untuk daya, kunci, dan screenshot, pilih Andi · Tombol cepat di Aksesibilitas. "
+                        + "Andi menjalankan aksi ketika kamu mengetuk pintasannya. Layanan ini tidak membaca isi layar.")
+                .setPositiveButton("Buka Aksesibilitas", (dialog, which) ->
+                        openSetting(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)))
+                .setNegativeButton("Nanti", null).show();
     }
 
     private void explainListener() {
         new AlertDialog.Builder(this).setTitle("Musik & notifikasi")
                 .setMessage("Android memberikan akses ke sesi musik dan isi notifikasi bersama-sama. "
-                        + "Andi memproses pesan di HP. Pilih Andi di Setelan, lalu kembali dan ketuk Buka kartu musik.")
+                        + "Andi memproses pesan di HP. Pilih Andi di Setelan. Saat kamu kembali, kartu akan dibuka jika ada lagu.")
                 .setNegativeButton("Batal", null)
-                .setPositiveButton("Buka Setelan", (dialog, which) -> openNotificationAccess()).show();
+                .setPositiveButton("Buka Setelan", (dialog, which) -> {
+                    waitingForMusic = true;
+                    openNotificationAccess();
+                }).show();
     }
 
     private void openNotificationAccess() {
@@ -670,6 +766,7 @@ public final class MainActivity extends Activity {
         try {
             startActivity(intent);
         } catch (android.content.ActivityNotFoundException | SecurityException error) {
+            waitingForMusic = false;
             Toast.makeText(this, fallback, Toast.LENGTH_SHORT).show();
         }
     }
@@ -764,6 +861,10 @@ public final class MainActivity extends Activity {
             openOverlaySettings();
             return;
         }
+        if (MUSIC.equals(action) && !hasListenerAccess(this)) {
+            explainListener();
+            return;
+        }
         Intent service = new Intent(this, FloatingPetService.class);
         if (FOCUS.equals(action)) {
             service.setAction(FloatingPetService.isFocusing()
@@ -786,7 +887,17 @@ public final class MainActivity extends Activity {
     private void renderState() {
         renderFocus();
         renderPermissionStatus();
-        int count = ReminderReceiver.list(this).size();
+        renderCharacter(NotificationPreferences.character(preferences));
+        quietSwitch.setChecked(preferences.getBoolean(NotificationPreferences.QUIET, false));
+        java.util.List<ReminderReceiver.Reminder> reminders = ReminderReceiver.list(this);
+        int count = reminders.size();
+        nextReminder.setVisibility(count == 0 ? View.GONE : View.VISIBLE);
+        if (count > 0) {
+            ReminderReceiver.Reminder next = reminders.get(0);
+            java.text.DateFormat format = java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+            nextReminder.setText(getString(R.string.next_reminder, next.title, format.format(new java.util.Date(next.time))));
+        }
         calendar.setText(count == 0 ? "Kalender" : getString(R.string.reminder_count, count));
         boolean showing = FloatingPetService.isShowing();
         boolean allowed = Settings.canDrawOverlays(this);

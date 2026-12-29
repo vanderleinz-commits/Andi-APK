@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 final class NotificationPreferences {
+    static final String SNAP = "snap_to_edge";
+    static final String OPACITY = "pet_opacity";
     static final String PET_SIZE = "pet_size_dp";
     static final String ALERT_TIME = "alert_time_ms";
     static final String DANCE = "dance";
@@ -14,8 +16,10 @@ final class NotificationPreferences {
     static final String MUSIC_CARD_OPEN = "music_card_open";
     static final String SHORTCUTS = "quick_shortcuts";
     static final String LYRICS_CONSENT = "lyrics_consent";
-    static final String[] SHORTCUT_LABELS = {"Kalender", "Home", "Senter", "Daya", "Kunci", "Screenshot"};
-    static final int ALL_SHORTCUTS = (1 << SHORTCUT_LABELS.length) - 1;
+    static final String[] SHORTCUT_LABELS = {"Kalender", "Home", "Senter", "Daya", "Kunci", "Screenshot",
+            "Kartu musik", "Mode tenang", "Fokus 25 menit", "Ganti karakter"};
+    // Preserve the first six bit positions for installations before 0.6.
+    static final int DEFAULT_SHORTCUTS = 0b0111000111;
     static final String AUTO_TUCK = "auto_tuck";
     static final String QUIET = "quiet";
     static final String APP_PREFIX = "preview.";

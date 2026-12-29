@@ -23,7 +23,12 @@ final class PetView extends View {
     private boolean glasses;
     private boolean floating;
     private boolean staticPreview;
-    private int reaction;
+    private boolean lowBattery;
+
+    void setLowBattery(boolean low) {
+        lowBattery = low;
+        invalidate();
+    }
     private boolean motion = true;
     private boolean dancing;
     private boolean suspended;
@@ -76,7 +81,6 @@ final class PetView extends View {
 
     void react() {
         lastTouch = SystemClock.uptimeMillis();
-        reaction = (reaction + 1) % 3;
         reactionUntil = lastTouch + 1250;
         invalidate();
     }
@@ -102,96 +106,127 @@ final class PetView extends View {
         canvas.save();
         canvas.translate((getWidth() - side) / 2f, (getHeight() - side) / 2f);
         canvas.scale(scale, scale);
-        if (floating) {
-            canvas.scale(.79f, .79f, CENTER, CENTER);
-        } else if (!staticPreview) {
-            fill(0x380a1027);
-            canvas.drawOval(36, 102, 84, 107, paint);
+        if (floating) canvas.scale(.91f, .91f, CENTER, CENTER);
+        float wave = animate ? (float) Math.sin(elapsed / (dancing ? 145.0 : 490.0)) : 0;
+        if (!floating && !staticPreview) {
+            fill(0x260a1027);
+            canvas.drawOval(35 - wave, 111, 85 + wave, 116, paint);
         }
+        if (!staticPreview) canvas.translate(0, -4);
         if (animate) {
-            if (dancing && !dragging) {
-                float beat = (float) Math.sin(elapsed * Math.PI / 520);
-                canvas.rotate(beat * 7, CENTER, 78);
-                canvas.translate(0, -Math.abs(beat) * 4);
-                canvas.scale(1 + .035f * beat, 1 - .035f * beat, CENTER, 80);
-            }
-            float bob = dragging ? -3f : (float) Math.sin(elapsed / 480.0) * (asleep ? 1.4f : 3f);
-            canvas.translate(0, bob);
-            if (reacting && !dragging) {
-                float bounce = Math.max(0, 1f - (now - lastTouch) / 480f);
-                float spring = (float) Math.sin((now - lastTouch) / 58.0) * bounce;
-                canvas.scale(1 - spring * .08f, 1 + spring * .09f, CENTER, 88);
-                canvas.translate(0, -Math.max(0, spring) * 9);
-                canvas.rotate((float) Math.sin((now - lastTouch) / 48.0) * bounce * 8, CENTER, 58);
+            float progress = Math.min(1f, (now - lastTouch) / 720f);
+            float spring = reacting ? (float) Math.sin(progress * Math.PI) : 0;
+            canvas.translate(0, dragging ? -2 : wave * (asleep ? 1 : 3) - 6 * spring);
+            canvas.rotate(dragging ? -9 : wave * (dancing ? 8 : 2), CENTER, CENTER);
+            switch (style) {
+                case CLASSIC:
+                    canvas.rotate(-12 * spring, CENTER, CENTER);
+                    canvas.scale(1 + .03f * wave, 1 - .045f * wave, CENTER, 70);
+                    break;
+                case MOMO:
+                    float bounce = .04f * wave + .11f * spring;
+                    canvas.scale(1 - bounce, 1 + bounce, CENTER, 82);
+                    break;
+                case PIKO:
+                    canvas.translate(wave * 3 + spring * 5, 0);
+                    if (reacting || dragging || dancing) {
+                        stroke(0xffffffff, 4);
+                        canvas.drawLine(0, 53, 23, 53, paint);
+                        canvas.drawLine(1, 63, 12, 63, paint);
+                    }
+                    break;
+                case LUMI:
+                    if (reacting) canvas.rotate(360 * (1 - (1 - progress) * (1 - progress)), CENTER, CENTER);
+                    sparkle(canvas, 99, 24, 5 + wave * 2);
+                    sparkle(canvas, 21, 91, 4 - wave);
+                    break;
             }
         }
-
         body.draw(canvas);
-        drawFace(canvas, reacting, asleep, blinking);
+        drawFace(canvas, reacting, asleep || blinking, wave);
         if (glasses) drawGlasses(canvas);
         canvas.restore();
-
         if (animate && isShown() && getWindowVisibility() == VISIBLE) {
-            postInvalidateDelayed(asleep ? 100 : 40);
+            postInvalidateDelayed(asleep ? 160 : dancing || reacting ? 32 : 48);
         }
     }
 
-    private void drawFace(Canvas canvas, boolean reacting, boolean asleep, boolean blinking) {
+    private void sparkle(Canvas canvas, float x, float y, float r) {
+        fill(0xfffff56e);
+        line.reset();
+        line.moveTo(x, y - r);
+        line.quadTo(x + 1, y - 1, x + r, y);
+        line.quadTo(x + 1, y + 1, x, y + r);
+        line.quadTo(x - 1, y + 1, x - r, y);
+        line.quadTo(x - 1, y - 1, x, y - r);
+        canvas.drawPath(line, paint);
+    }
+
+    private void drawFace(Canvas canvas, boolean happy, boolean closed, float wave) {
         float y = style.eyeY;
-        float left = CENTER - style.eyeSpacing;
-        float right = CENTER + style.eyeSpacing;
-        drawEye(canvas, left, y, reacting, asleep || blinking);
-        drawEye(canvas, right, y, reacting, asleep || blinking);
-
-        float mouthY = y + 6f;
-        if (asleep || dragging || (reacting && reaction == 2)) {
+        boolean tired = lowBattery && !happy && !dragging && !dancing;
+        boolean smileEyes = happy && style != PetStyle.CLASSIC;
+        drawEye(canvas, CENTER - style.eyeSpacing, y, closed || tired, smileEyes, wave);
+        drawEye(canvas, CENTER + style.eyeSpacing, y, closed || tired,
+                smileEyes || (happy && style == PetStyle.CLASSIC), wave);
+        if (style == PetStyle.PIKO) return;
+        float mouth = style == PetStyle.CLASSIC ? 75 : y + 13;
+        if (dragging || tired || (!happy && style == PetStyle.MOMO)) {
             fill(style.faceColor);
-            canvas.drawOval(57, mouthY - 1, 63, mouthY + 4, paint);
+            canvas.drawCircle(CENTER, mouth, tired ? 2.8f : 4.2f, paint);
         } else {
-            stroke(style.faceColor, 2.2f);
+            if (smileEyes) fill(style.faceColor);
+            else stroke(style.faceColor, style == PetStyle.LUMI ? 4 : 2.3f);
+            float width = smileEyes ? 9 : 5;
             line.reset();
-            line.moveTo(55.5f, mouthY);
-            line.quadTo(CENTER, mouthY + (reacting ? 8 : 5.5f), 64.5f, mouthY);
+            line.moveTo(CENTER - width, mouth);
+            line.quadTo(CENTER, mouth + (smileEyes ? 18 : 5), CENTER + width, mouth);
             canvas.drawPath(line, paint);
         }
-
-        fill(style.cheekColor);
-        float cheekOffset = style == PetStyle.CLASSIC ? 4.5f : 5f;
-        canvas.drawOval(left - cheekOffset - 3.8f, y + 7f, left - cheekOffset + 3.8f, y + 10.5f, paint);
-        canvas.drawOval(right + cheekOffset - 3.8f, y + 7f, right + cheekOffset + 3.8f, y + 10.5f, paint);
     }
 
-    private void drawEye(Canvas canvas, float x, float y, boolean reacting, boolean closed) {
-        if (closed) {
-            stroke(style.faceColor, 2.2f);
-            canvas.drawLine(x - 3, y, x + 3, y, paint);
-        } else if (reacting && reaction == 1) {
-            stroke(style.faceColor, 2.4f);
+    private void drawEye(Canvas canvas, float x, float y, boolean closed, boolean happy, float wave) {
+        if ((happy && style != PetStyle.PIKO) || closed) {
+            stroke(style.faceColor, 3.3f);
             line.reset();
-            line.moveTo(x - 4, y + 1);
-            line.quadTo(x, y - 5, x + 4, y + 1);
+            line.moveTo(x - 6, y + 1);
+            line.quadTo(x, happy ? y - 9 : y + 3, x + 6, y + 1);
             canvas.drawPath(line, paint);
-        } else {
-            float width = style == PetStyle.CLASSIC ? 3.8f : 3f;
-            float height = (style == PetStyle.CLASSIC ? 6 : 3.8f) + (dragging ? 1.5f : 0);
-            fill(style.faceColor);
-            canvas.drawRoundRect(x - width, y - height, x + width, y + height, width, width, paint);
+            return;
+        }
+        fill(style.faceColor);
+        switch (style) {
+            case CLASSIC:
+                canvas.drawRoundRect(x - 6.6f, y - 11, x + 6.6f, y + 11, 7, 7, paint);
+                break;
+            case MOMO:
+                canvas.drawCircle(x, y, 7.5f, paint);
+                break;
+            case PIKO:
+                stroke(style.faceColor, 2.2f);
+                canvas.drawArc(x - 14, y - 14, x + 14, y + 14, 200, 284, false, paint);
+                fill(style.faceColor);
+                float offset = dragging || happy ? 6 : 4 * wave + 2;
+                canvas.drawOval(x + offset - 8, y - 12, x + offset + 8, y + 12, paint);
+                break;
+            case LUMI:
+                canvas.save();
+                canvas.rotate(17, x, y);
+                canvas.drawRoundRect(x - 4.5f, y - 10, x + 4.5f, y + 10, 2, 2, paint);
+                canvas.restore();
+                break;
         }
     }
 
     private void drawGlasses(Canvas canvas) {
         float y = style.eyeY;
-        float width = style == PetStyle.CLASSIC ? 9.2f : 7.7f;
+        float width = style.eyeSpacing - 2;
         float left = CENTER - style.eyeSpacing;
         float right = CENTER + style.eyeSpacing;
-        int frame = style == PetStyle.CLASSIC ? 0xffbd9f83 : (0x99000000 | (style.faceColor & 0x00ffffff));
-        stroke(frame, 1.55f);
-        canvas.drawRoundRect(left - width, y - 7.4f, left + width, y + 7.4f, 6f, 6f, paint);
-        canvas.drawRoundRect(right - width, y - 7.4f, right + width, y + 7.4f, 6f, 6f, paint);
-        line.reset();
-        line.moveTo(left + width, y);
-        line.quadTo(CENTER, y - 2.5f, right - width, y);
-        canvas.drawPath(line, paint);
+        stroke(style == PetStyle.CLASSIC ? 0xffd59455 : style.faceColor, 1.6f);
+        canvas.drawRoundRect(left - width, y - 14, left + width, y + 14, 10, 10, paint);
+        canvas.drawRoundRect(right - width, y - 14, right + width, y + 14, 10, 10, paint);
+        canvas.drawLine(left + width, y, right - width, y, paint);
     }
 
     @Override protected void onVisibilityChanged(View changed, int visibility) {

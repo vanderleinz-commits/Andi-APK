@@ -1,8 +1,14 @@
-# Andi Android · trial 0.5.0
+# Andi Android · trial 0.6.0
 
 Push proyek ke repo GitHub dengan GitHub Actions aktif untuk membangun APK di server GitHub. Workflow **Build Andi debug APK** berjalan saat push ke `main` dan dapat dijalankan manual dari tab **Actions**. Setelah build sukses, unduh artefak **Andi-debug**, ekstrak, lalu buka `Andi-debug.apk` di HP.
 
 Andi adalah robot pari berwarna dark blue dan cocoa brown. Ketuk untuk menu cepat, ketuk dua kali untuk kartu musik, geser untuk memindahkan Andi, atau tahan tiga detik untuk menyembunyikan Andi. Setelah didiamkan, Andi tidur. Bubble mengikuti posisi Andi saat melayang.
+
+## Baru di 0.6.0
+
+Ketuk potret di Beranda untuk memilih Andi, Momo, Piko, atau Lumi. Ketuk karakter besar untuk melihat ekspresinya. Di tab Gaya, atur opasitas karakter, aktifkan tempel ke tepi, dan pilih hingga enam dari sepuluh pintasan. Menu melayang kini juga bisa membuka kartu musik, menyalakan mode tenang, memulai fokus 25 menit, atau mengganti karakter.
+
+Kalender mendukung pengingat cepat 5–60 menit. Beranda menampilkan acara terdekat. Gunakan **Tunda 10 menit** di notifikasi pengingat jika perlu. Izin melayang dapat diaktifkan dahulu. Untuk musik, Andi akan memeriksa kembali akses saat pengguna kembali dari Setelan. Fitur aksesibilitas hanya diperlukan untuk menu daya, kunci, dan screenshot.
 
 ## Build APK debug
 
@@ -29,7 +35,7 @@ Izin akses notifikasi Android terpisah dari izin Andi untuk menampilkan notifika
 
 ## Tampilan Andi
 
-Tab **Gaya** mengatur ukuran kecil, sedang, atau besar. Langit di Beranda mengikuti warna karakter. Buka **Karakter** untuk memilih **Andi Klasik**, **Momo · Persik**, **Piko · Awan**, atau **Lumi · Bintang**. Pilihan tersimpan dan langsung dipakai di dashboard serta saat Andi melayang. **Kacamata** menambahkan bingkai tipis dan mati secara default. Desain pari dari versi sebelumnya yang telah diganti kembali ke Andi Klasik. Saat melayang, Andi tampil langsung di atas layar dengan latar transparan. **Animasi Andi & kartu** mengatur gerakan karakter, putaran CD, ikon pintasan, serta transisi kartu. **Menari saat musik diputar** bisa dimatikan tersendiri.
+Tab **Gaya** mengatur ukuran kecil, sedang, atau besar. Langit di Beranda mengikuti warna karakter. Buka **Karakter** untuk memilih **Andi**, **Momo**, **Piko**, atau **Lumi**. Pilihan tersimpan dan langsung dipakai di dashboard serta saat Andi melayang. **Kacamata** menambahkan bingkai tipis dan mati secara default. Desain pari dari versi sebelumnya yang telah diganti kembali ke Andi Klasik. Saat melayang, Andi tampil langsung di atas layar dengan latar transparan. **Animasi Andi & kartu** mengatur gerakan karakter, putaran CD, ikon pintasan, serta transisi kartu. **Menari saat musik diputar** bisa dimatikan tersendiri.
 
 ## Menu cepat dan pengingat
 

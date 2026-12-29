@@ -162,6 +162,9 @@ public final class FloatingPetService extends Service {
             (settings, key) -> {
                 if (key == null || key.startsWith(NotificationPreferences.APP_PREFIX)
                         || NotificationPreferences.PRIVATE_PREVIEWS.equals(key)) clearMessagePreviews();
+                if (pet != null && NotificationPreferences.OPACITY.equals(key)) {
+                    pet.setAlpha(settings.getInt(NotificationPreferences.OPACITY, 100) / 100f);
+                }
                 if (pet != null && NotificationPreferences.PET_SIZE.equals(key)) {
                     params.width = params.height = dp(settings.getInt(NotificationPreferences.PET_SIZE, 104));
                     restorePosition();
@@ -175,6 +178,8 @@ public final class FloatingPetService extends Service {
                 }
                 if (pet != null && (key == null || NotificationPreferences.CHARACTER.equals(key))) {
                     pet.setCharacter(NotificationPreferences.character(settings));
+                    pet.react();
+                    publishState(!temporaryReminder);
                 }
                 if (pet != null && NotificationPreferences.SHORTCUTS.equals(key)) {
                     closeQuickMenu(false);
@@ -197,6 +202,7 @@ public final class FloatingPetService extends Service {
                     clearMessagePreviews();
                     if (settings.getBoolean(NotificationPreferences.QUIET, false)) quietCounts.clear();
                     else showQuietSummary();
+                    publishState(pet != null && !temporaryReminder);
                 }
             };
     private final Runnable expireAlert = this::advanceAlert;
@@ -218,6 +224,10 @@ public final class FloatingPetService extends Service {
     };
     private final BroadcastReceiver screenState = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (Intent.ACTION_BATTERY_LOW.equals(intent.getAction()) || Intent.ACTION_BATTERY_OKAY.equals(intent.getAction())) {
+                if (pet != null) pet.setLowBattery(Intent.ACTION_BATTERY_LOW.equals(intent.getAction()));
+                return;
+            }
             screenAwake = !Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
             if (!screenAwake) clearAlert();
             if (pet != null) {
@@ -273,6 +283,8 @@ public final class FloatingPetService extends Service {
         NotificationPreferences.get(this).registerOnSharedPreferenceChangeListener(previewSettingsChanged);
         IntentFilter screenOff = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         screenOff.addAction(Intent.ACTION_SCREEN_ON);
+        screenOff.addAction(Intent.ACTION_BATTERY_LOW);
+        screenOff.addAction(Intent.ACTION_BATTERY_OKAY);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenState, screenOff, RECEIVER_NOT_EXPORTED);
         else registerReceiver(screenState, screenOff);
     }
@@ -345,6 +357,10 @@ public final class FloatingPetService extends Service {
         companion.setMotion(motionEnabled());
         SharedPreferences appearance = NotificationPreferences.get(this);
         companion.setCharacter(NotificationPreferences.character(appearance));
+        companion.setAlpha(appearance.getInt(NotificationPreferences.OPACITY, 100) / 100f);
+        android.os.BatteryManager battery = getSystemService(android.os.BatteryManager.class);
+        int percent = battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        companion.setLowBattery(percent > 0 && percent <= 15 && !battery.isCharging());
         companion.setGlasses(appearance.getBoolean(NotificationPreferences.GLASSES, false));
         companion.setContentDescription("Andi. Ketuk untuk menu cepat. Ketuk dua kali untuk musik. Tahan tiga detik untuk menyembunyikan Andi.");
         companion.setOnClickListener(view -> {
@@ -491,20 +507,23 @@ public final class FloatingPetService extends Service {
         hideShortcuts();
         shortcuts.clear();
         int selected = NotificationPreferences.get(this).getInt(
-                NotificationPreferences.SHORTCUTS, NotificationPreferences.ALL_SHORTCUTS);
+                NotificationPreferences.SHORTCUTS, NotificationPreferences.DEFAULT_SHORTCUTS);
         int[] icons = {R.drawable.ic_andi_calendar, R.drawable.ic_andi_home, R.drawable.ic_andi_torch,
-                R.drawable.ic_andi_power, R.drawable.ic_andi_lock, R.drawable.ic_andi_screenshot};
+                R.drawable.ic_andi_power, R.drawable.ic_andi_lock, R.drawable.ic_andi_screenshot,
+                R.drawable.ic_andi_music, R.drawable.ic_andi_quiet, R.drawable.ic_andi_focus, R.drawable.ic_andi_pet};
         Runnable[] actions = {this::openCalendar,
                 () -> launch(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)),
                 this::toggleTorch,
                 () -> runSystemAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_POWER_DIALOG),
-                () -> runLockOrCapture(false), () -> runLockOrCapture(true)};
+                () -> runLockOrCapture(false), () -> runLockOrCapture(true),
+                this::toggleMusicCard, this::toggleQuiet, this::startQuickFocus, this::nextCharacter};
         int size = dp(44);
         for (int i = 0; i < icons.length; i++) {
             if ((selected & (1 << i)) == 0) continue;
             String label = NotificationPreferences.SHORTCUT_LABELS[i];
             ImageButton button = newIcon(icons[i], label, false);
-            int color = shortcuts.size() % 2 == 0 ? 0xff91e4d1 : 0xffd6f4e4;
+            int[] colors = {0xffffe884, 0xff9ed3ff, 0xffb6ffcc, 0xffffc2da, 0xffd6bdff, 0xffffbc84};
+            int color = colors[i % colors.length];
             button.setBackground(circleRipple(color, INK));
             Runnable action = actions[i];
             button.setOnClickListener(view -> {
@@ -518,6 +537,27 @@ public final class FloatingPetService extends Service {
             layout.gravity = Gravity.TOP | Gravity.LEFT;
             shortcuts.add(new Shortcut(button, layout));
         }
+    }
+
+    private void toggleQuiet() {
+        SharedPreferences prefs = NotificationPreferences.get(this);
+        boolean enabled = !prefs.getBoolean(NotificationPreferences.QUIET, false);
+        prefs.edit().putBoolean(NotificationPreferences.QUIET, enabled).apply();
+        Toast.makeText(this, enabled ? "Mode tenang aktif" : "Mode tenang mati", Toast.LENGTH_SHORT).show();
+    }
+
+    private void nextCharacter() {
+        SharedPreferences prefs = NotificationPreferences.get(this);
+        PetStyle current = NotificationPreferences.character(prefs);
+        PetStyle[] styles = PetStyle.values();
+        PetStyle next = styles[(current.ordinal() + 1) % styles.length];
+        prefs.edit().putString(NotificationPreferences.CHARACTER, next.id).apply();
+    }
+
+    private void startQuickFocus() {
+        focusLength = 25 * 60_000L;
+        changeFocus(true);
+        Toast.makeText(this, "Fokus 25 menit. Buka Andi untuk mengakhiri.", Toast.LENGTH_SHORT).show();
     }
 
     private boolean motionEnabled() {
@@ -758,7 +798,7 @@ public final class FloatingPetService extends Service {
 
     private void runSystemAction(int action) {
         if (!QuickActionsService.isConnected()) {
-            launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_PERMISSIONS)
+            launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_QUICK_ACCESS)
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             return;
         }
@@ -1116,6 +1156,11 @@ public final class FloatingPetService extends Service {
     }
 
     private void toggleMusicCard() {
+        if (!PhoneEvents.isConnected() && !MainActivity.hasListenerAccess(this)) {
+            launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_MUSIC_ACCESS)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            return;
+        }
         setMusicCard(!musicRequested);
     }
 
@@ -1420,6 +1465,14 @@ public final class FloatingPetService extends Service {
                     if (event.getActionMasked() != MotionEvent.ACTION_UP) cancelTap();
                     cancelHold();
                     if (dragging) {
+                        if (event.getActionMasked() == MotionEvent.ACTION_UP
+                                && NotificationPreferences.get(FloatingPetService.this)
+                                .getBoolean(NotificationPreferences.SNAP, false)) {
+                            int maxX = movementBounds().x;
+                            params.x = params.x < maxX / 2 ? 0 : maxX;
+                            updatePetLayout();
+                            updateBubble();
+                        }
                         savePosition();
                         pet.setDragging(false);
                     } else if (tracking && !held && event.getActionMasked() == MotionEvent.ACTION_UP) {

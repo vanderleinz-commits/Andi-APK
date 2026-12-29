@@ -24,6 +24,7 @@ import java.util.UUID;
 
 public final class ReminderReceiver extends BroadcastReceiver {
     private static final String ACTION_FIRE = "id.vanderleinz.andi.FIRE_REMINDER";
+    private static final String ACTION_SNOOZE = "id.vanderleinz.andi.SNOOZE";
     private static final String CHANNEL = "andi_reminders";
 
     static final class Reminder {
@@ -93,6 +94,16 @@ public final class ReminderReceiver extends BroadcastReceiver {
     }
 
     @Override public void onReceive(Context context, Intent intent) {
+        if (ACTION_SNOOZE.equals(intent.getAction()) && intent.getData() != null) {
+            String id = intent.getData().getSchemeSpecificPart();
+            String title = intent.getStringExtra("title");
+            if (title == null || id == null || store(context).contains("time." + id)) return;
+            long time = System.currentTimeMillis() + 10 * 60_000L;
+            store(context).edit().putLong("time." + id, time).putString("title." + id, title).apply();
+            schedule(context, new Reminder(id, title, time));
+            context.getSystemService(NotificationManager.class).cancel(id, 1);
+            return;
+        }
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())
                 || AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED.equals(intent.getAction())) {
             for (Reminder reminder : list(context)) schedule(context, reminder);
@@ -133,7 +144,12 @@ public final class ReminderReceiver extends BroadcastReceiver {
                 new Intent(context, MainActivity.class).setAction(MainActivity.ACTION_CALENDAR)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent snoozeIntent = new Intent(context, ReminderReceiver.class).setAction(ACTION_SNOOZE)
+                .setData(Uri.parse("andi-snooze:" + id)).putExtra("title", title);
+        PendingIntent snooze = PendingIntent.getBroadcast(context, 0, snoozeIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT | PendingIntent.FLAG_UPDATE_CURRENT);
         manager.notify(id, 1, new Notification.Builder(context, CHANNEL)
+                .addAction(new Notification.Action.Builder(R.drawable.ic_andi_focus, "Tunda 10 menit", snooze).build())
                 .setSmallIcon(R.drawable.ic_notification).setContentTitle("Pengingat Andi")
                 .setContentText(title).setStyle(new Notification.BigTextStyle().bigText(title))
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(open).build());

@@ -68,6 +68,21 @@ public class OverlayTest {
         find(By.text("Tampilkan Andi"));
     }
 
+    @Test public void characterPickerAndOpacityPersistAcrossTabs() {
+        for (String name : new String[]{"Momo", "Piko", "Lumi", "Andi"}) {
+            find(By.desc("Pilih " + name)).click();
+            find(By.descStartsWith(name + ". Ketuk untuk melihat"));
+        }
+        find(By.text("Gaya")).click();
+        find(By.textStartsWith("Opasitas karakter")).click();
+        find(By.text("75%")).click();
+        find(By.textContains("· 75%"));
+        find(By.text("Beranda")).click();
+        find(By.text("Gaya")).click();
+        find(By.textContains("· 75%")).click();
+        find(By.text("100%")).click();
+    }
+
     @Test public void notificationReturnsToMusicWithoutReplaying() throws Exception {
         player = new MediaSession(app, "MessageTest");
         track("Background song");

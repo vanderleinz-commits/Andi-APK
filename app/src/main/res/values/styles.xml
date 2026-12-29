@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="andi_sky">#9ED3FF</color>
     <string name="app_name">Andi</string>
+    <string name="opacity">Opasitas karakter · %1$d%%</string>
+    <string name="next_reminder">%1$s\n%2$s</string>
     <string name="start_focus">Mulai fokus</string>
     <string name="pet_size">Ukuran Andi · %1$s</string>
     <string name="card_duration">Durasi kartu · %1$s detik</string>
