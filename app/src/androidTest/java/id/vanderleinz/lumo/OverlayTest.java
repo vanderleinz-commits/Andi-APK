@@ -71,7 +71,7 @@ public class OverlayTest {
     @Test public void characterPickerAndOpacityPersistAcrossTabs() {
         for (String name : new String[]{"Momo", "Piko", "Lumi", "Andi"}) {
             find(By.desc("Pilih " + name)).click();
-            find(By.descStartsWith(name + ". Ketuk untuk melihat"));
+            find(By.descStartsWith("Pratinjau " + name + ". Ketuk untuk melihat"));
         }
         find(By.text("Gaya")).click();
         find(By.textStartsWith("Opasitas karakter")).click();
@@ -81,6 +81,17 @@ public class OverlayTest {
         find(By.text("Gaya")).click();
         find(By.textContains("· 75%")).click();
         find(By.text("100%")).click();
+    }
+
+    @Test public void quickReminderCanBeCancelledBeforeAskingForNotifications() {
+        find(By.text("Kalender")).click();
+        find(By.text("Ingatkan dalam beberapa menit")).click();
+        find(By.text("5 menit")).click();
+        find(By.text("Pengingat baru"));
+        device.pressBack();
+        if (device.hasObject(By.text("Pengingat baru"))) device.pressBack();
+        find(By.text("Tampilkan Andi"));
+        assertTrue(ReminderReceiver.list(app).isEmpty());
     }
 
     @Test public void notificationReturnsToMusicWithoutReplaying() throws Exception {
@@ -145,7 +156,7 @@ public class OverlayTest {
                     + ", playing=" + device.hasObject(By.desc("Jeda")));
         }
         device.waitForIdle();
-        UiObject2 pet = find(By.descStartsWith("Andi. Ketuk"));
+        UiObject2 pet = find(By.descStartsWith("Andi. Ketuk untuk menu cepat."));
         android.graphics.Point point = pet.getVisibleCenter();
         doubleTap(point);
         assertTrue("Double tap did not close card", device.wait(Until.gone(By.text("Track B")), 5000));

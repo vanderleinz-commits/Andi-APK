@@ -477,9 +477,11 @@ public final class MainActivity extends Activity {
                     "Pengingat tersimpan. Android bisa menundanya jika izin alarm tepat waktu mati.",
                     Toast.LENGTH_LONG).show();
             dialog.dismiss();
-            if (Build.VERSION.SDK_INT >= 33
-                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                requestAndiNotifications();
+            if (!getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+                new AlertDialog.Builder(this).setTitle("Terima pengingat saat layar terkunci")
+                        .setMessage("Izinkan notifikasi Andi agar pengingat bisa muncul di panel Android meski Andi sedang tersembunyi.")
+                        .setNegativeButton("Nanti", null)
+                        .setPositiveButton("Atur notifikasi", (window, which) -> requestAndiNotifications()).show();
             }
         }));
         dialog.show();
@@ -573,7 +575,7 @@ public final class MainActivity extends Activity {
             ((View) portrait.getParent()).setSelected(active);
         }
         preview.setCharacter(style);
-        preview.setContentDescription(style.label + ". Ketuk untuk melihat ekspresinya.");
+        preview.setContentDescription("Pratinjau " + style.label + ". Ketuk untuk melihat ekspresinya.");
     }
 
     private void chooseShortcuts(SharedPreferences settings) {
@@ -654,6 +656,7 @@ public final class MainActivity extends Activity {
         NotificationManager notifications = getSystemService(NotificationManager.class);
         boolean listening = hasListenerAccess(this);
         boolean floating = Settings.canDrawOverlays(this);
+        overlayPermission.setVisibility(floating ? View.VISIBLE : View.GONE);
         nextPermission.setText(!floating ? "Aktifkan izin melayang" :
                 listening ? "Siap digunakan · ke Beranda" : "Opsional · hubungkan musik & pesan");
         musicAccess.setText(listening ? "Buka kartu musik" : "Hubungkan musik & notifikasi");

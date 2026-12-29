@@ -518,11 +518,11 @@ public final class FloatingPetService extends Service {
                 () -> runLockOrCapture(false), () -> runLockOrCapture(true),
                 this::toggleMusicCard, this::toggleQuiet, this::startQuickFocus, this::nextCharacter};
         int size = dp(44);
+        int[] colors = {0xffffe884, 0xff9ed3ff, 0xffb6ffcc, 0xffffc2da, 0xffd6bdff, 0xffffbc84};
         for (int i = 0; i < icons.length; i++) {
             if ((selected & (1 << i)) == 0) continue;
             String label = NotificationPreferences.SHORTCUT_LABELS[i];
             ImageButton button = newIcon(icons[i], label, false);
-            int[] colors = {0xffffe884, 0xff9ed3ff, 0xffb6ffcc, 0xffffc2da, 0xffd6bdff, 0xffffbc84};
             int color = colors[i % colors.length];
             button.setBackground(circleRipple(color, INK));
             Runnable action = actions[i];
